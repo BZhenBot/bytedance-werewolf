@@ -1,0 +1,64 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
+
+# Node
+node_modules/
+.next/
+out/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.local
+.env*.local
+
+# Logs
+*.log
+nohup.out
+
+# Coverage
+htmlcov/
+.coverage
+.pytest_cache/
+
+# Playwright MCP
+.playwright-mcp/
+
+# Spec workflow (templates)
+.spec-workflow/
+
+# Serena
+.serena/
+
+# Claude Code
+.claude/
+
+# Article PDFs (copyright)
+article/
+
+# Screenshots
+*.png
+
+# Build artifacts
+tsconfig.tsbuildinfo
+
+# Output (game results are runtime data, not source)
+outputs/
