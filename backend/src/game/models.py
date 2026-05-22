@@ -1,0 +1,105 @@
+from typing import List, Dict, Optional, Any, Union
+from pydantic import BaseModel, Field
+from enum import Enum
+from datetime import datetime
+
+from .role_manager import Role, Team, Player
+
+
+class GameState:
+    def __init__(self):
+        self.players: Dict[str, Player] = {}
+        self.witch_has_potion: bool = True
+        self.witch_has_antidote: bool = True
+        self.guard_last_target: Optional[str] = None
+        self.hunter_has_shoot: bool = True
+        self.night_kill_target: Optional[str] = None
+        self.night_heal_target: Optional[str] = None
+        self.night_poison_target: Optional[str] = None
+        self.night_guard_target: Optional[str] = None
+        self.night_seer_target: Optional[str] = None
+        self.seer_results: Dict[str, Role] = {}
+        self.votes: Dict[str, str] = {}
+        self.speech_order: List[str] = []
+        self.current_speaker: Optional[str] = None
+        self.eliminated_players: List[str] = []
+        self.history: List[Dict[str, Any]] = []  # 添加游戏历史记录
+
+
+class ActionType(str, Enum):
+    # 夜间行动
+    KILL = "kill"  # 狼人杀人
+    CHECK = "check"  # 预言家查验
+    HEAL = "heal"  # 女巫救人
+    POISON = "poison"  # 女巫毒人
+    GUARD = "guard"  # 守卫守人
+    SHOOT = "shoot"  # 猎人开枪
+    
+    # 白天行动
+    SPEAK = "speak"  # 发言
+    VOTE = "vote"  # 投票
+    PASS = "pass"  # 跳过行动
+
+
+class Observation(BaseModel):
+    """Agent观察到的游戏状态，是Agent能获取的唯一信息来源"""
+    game_id: str = Field(description="游戏ID")
+    player_id: str = Field(description="当前玩家ID")
+    day: int = Field(description="当前天数，从1开始")
+    phase: str = Field(description="当前阶段：night/day/speech/vote")
+    role: Role = Field(description="当前玩家角色")
+    team: Team = Field(description="当前玩家阵营")
+    alive_players: List[str] = Field(description="存活玩家列表")
+    dead_players: List[str] = Field(description="死亡玩家列表")
+    public_history: List[Dict[str, Any]] = Field(description="公开历史记录，所有玩家都能看到")
+    private_history: List[Dict[str, Any]] = Field(description="私有历史记录，只有当前玩家能看到")
+    available_actions: List[ActionType] = Field(description="当前阶段可用的行动类型")
+    legal_targets: List[str] = Field(description="当前行动的合法目标列表")
+    task_instruction: str = Field(description="当前阶段的任务说明")
+    output_schema: Dict[str, Any] = Field(description="期望的输出JSON Schema")
+    role_specific_info: Dict[str, Any] = Field(default_factory=dict, description="角色专属信息")
+    
+    class Config:
+        arbitrary_types_allowed = True
+
+
+class Action(BaseModel):
+    """LLM返回的行动意图，需要经过校验后才能执行"""
+    player_id: str = Field(description="执行行动的玩家ID")
+    action_type: ActionType = Field(description="行动类型")
+    target: Optional[str] = Field(None, description="单个目标ID")
+    targets: Optional[List[str]] = Field(None, description="多个目标ID列表")
+    public_message: Optional[str] = Field(None, description="公开发言内容")
+    private_message: Optional[str] = Field(None, description="私有消息内容")
+    reason_summary: Optional[str] = Field(None, description="决策理由摘要")
+    confidence: float = Field(0.5, ge=0.0, le=1.0, description="决策置信度")
+    raw_output: str = Field(description="LLM原始输出内容")
+    is_fallback: bool = Field(False, description="是否是 fallback 行动")
+    parsed_success: bool = Field(True, description="是否解析成功")
+    validation_errors: List[str] = Field(default_factory=list, description="校验错误信息")
+    timestamp: datetime = Field(default_factory=datetime.now, description="行动生成时间")
+    
+    class Config:
+        arbitrary_types_allowed = True
+
+
+class LLMIOEntry(BaseModel):
+    """LLM调用日志记录"""
+    game_id: str = Field(description="游戏ID")
+    day: int = Field(description="天数")
+    phase: str = Field(description="阶段")
+    player_id: str = Field(description="玩家ID")
+    role: Role = Field(description="玩家角色")
+    observation_summary: str = Field(description="观察信息摘要")
+    prompt_version: str = Field(default="v1.0", description="Prompt版本")
+    prompt: Optional[str] = Field(None, description="完整Prompt内容（可选，用于调试）")
+    raw_output: str = Field(description="LLM原始输出")
+    parsed_action: Optional[Action] = Field(None, description="解析后的Action")
+    validation_result: str = Field(description="校验结果：success/failed")
+    retry_count: int = Field(0, description="重试次数")
+    fallback_used: bool = Field(False, description="是否使用了fallback")
+    latency_ms: int = Field(0, description="调用耗时（毫秒）")
+    timestamp: datetime = Field(default_factory=datetime.now, description="记录时间")
+    
+    class Config:
+        arbitrary_types_allowed = True
