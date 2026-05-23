@@ -65,11 +65,12 @@ class GameLogger:
         )
         self._log(game_id, entry)
         self._write_log_file(game_id)
-        
+
         # 同时导出summary文件
-        self.export_summary(game_id, winner, reason, win_condition_mode, 
+        self.export_summary(game_id, winner, reason, win_condition_mode,
                            alive_roles, dead_roles, alive_players, dead_players,
-                           total_tokens, average_latency_ms, fallback_rate)
+                           total_tokens, average_latency_ms, fallback_rate,
+                           agent_assignments=kwargs.get('agent_assignments'))
     
     def export_summary(self, game_id: str, winner: str, reason: str,
                        win_condition_mode: str = None, alive_roles: Dict[str, int] = None,

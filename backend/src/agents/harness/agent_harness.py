@@ -679,8 +679,10 @@ class AgentHarness:
         patch_path = self.patch_suggester.save(suggestions, game_id)
 
         # 局后将review提炼为跨局长期记忆
+        traces = self.reflection_engine.get_traces(game_id)
         mem_result = self.consolidate_memories(
             game_id, winner, review, summary=summary,
+            decision_traces=[t.to_dict() if hasattr(t, 'to_dict') else t for t in traces],
         )
         if mem_result:
             total_lessons = sum(
@@ -699,7 +701,8 @@ class AgentHarness:
 
     def consolidate_memories(self, game_id: str, winner: str,
                              agent_review: AgentReview,
-                             summary: dict = None) -> dict:
+                             summary: dict = None,
+                             decision_traces: list = None) -> dict:
         """局后将review提炼为长期记忆"""
         if not self.current_assignment:
             return {}
@@ -708,8 +711,9 @@ class AgentHarness:
             game_id=game_id,
             assignment=self.current_assignment,
             agent_review=agent_review.to_dict() if hasattr(agent_review, 'to_dict') else agent_review,
-            patch_suggestions=[],  # 可从patch_suggester获取
+            patch_suggestions=[],
             summary=summary or {"game_id": game_id, "winner": winner},
+            decision_traces=decision_traces or [],
         )
 
     def reset(self):

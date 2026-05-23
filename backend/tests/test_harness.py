@@ -1461,6 +1461,230 @@ class TestOpponentStyleMemory(unittest.TestCase):
         self.assertTrue(note["do_not_use_as_identity_evidence"])
         self.assertIn("reason_for_retrieval", note)
 
+    def test_opponent_style_uses_decision_trace(self):
+        """opponent_style应从decision_trace提取信号"""
+        from src.agents.harness.memory_consolidator import MemoryConsolidator
+        from src.agents.harness.agent_identity import GameSeatAssignment
+
+        store = PersistentMemoryStore(memory_dir="/tmp/test_osm_dt")
+        consolidator = MemoryConsolidator(store)
+
+        assignment = GameSeatAssignment(game_id="g1", seat_map={
+            "player_1": "agent_a",
+            "player_2": "agent_b",
+        })
+
+        # 模拟decision_traces，player_2被标记为agenda_initiator和echoer
+        traces = [
+            {
+                "game_id": "g1", "day": 1, "phase": "speech",
+                "player_id": "player_1",
+                "analysis": {
+                    "agenda_initiators": ["player_2"],
+                    "echoers": [],
+                    "suspicious_players": {"player_2": ["发言矛盾"]},
+                    "current_focus": ["player_2"],
+                },
+                "final_action": {"action_type": "speak"},
+            },
+            {
+                "game_id": "g1", "day": 2, "phase": "speech",
+                "player_id": "player_1",
+                "analysis": {
+                    "agenda_initiators": [],
+                    "echoers": ["player_2"],
+                    "suspicious_players": {},
+                    "current_focus": ["player_3"],
+                },
+                "final_action": {"action_type": "speak"},
+            },
+        ]
+
+        agent_review = {
+            "player_reviews": {
+                "player_2": {
+                    "role": "villager",
+                    "issues": [],
+                    "good_actions": [{"action": "speak", "reason_summary": "发言"}],
+                    "improvement_suggestions": [],
+                },
+            },
+        }
+
+        consolidator.consolidate(
+            game_id="g1", assignment=assignment,
+            agent_review=agent_review, patch_suggestions=[],
+            summary={"winner": "good"},
+            decision_traces=traces,
+        )
+
+        mem_a = store.get_or_create("agent_a")
+        self.assertIn("agent_b", mem_a.opponent_style_memory)
+        style = mem_a.opponent_style_memory["agent_b"]
+        # player_2被标记为initiator，agenda_initiation应该>0
+        self.assertGreater(style.observed_style.get("agenda_initiation", 0), 0)
+        # player_2被标记为echoer，echo_tendency应该>0
+        self.assertGreater(style.observed_style.get("echo_tendency", 0), 0)
+
+    def test_opponent_style_uses_game_events(self):
+        """opponent_style应从game events中提取投票独立性"""
+        from src.agents.harness.memory_consolidator import MemoryConsolidator
+        from src.agents.harness.agent_identity import GameSeatAssignment
+
+        store = PersistentMemoryStore(memory_dir="/tmp/test_osm_ge")
+        consolidator = MemoryConsolidator(store)
+
+        assignment = GameSeatAssignment(game_id="g1", seat_map={
+            "player_1": "agent_a",
+            "player_2": "agent_b",
+        })
+
+        # player_1投票不在焦点中 = 独立投票
+        traces = [
+            {
+                "game_id": "g1", "day": 1, "phase": "vote",
+                "player_id": "player_1",
+                "analysis": {
+                    "agenda_initiators": [],
+                    "echoers": [],
+                    "suspicious_players": {},
+                    "current_focus": ["player_3"],
+                },
+                "final_action": {"action_type": "vote", "target": "player_5"},
+            },
+        ]
+
+        agent_review = {
+            "player_reviews": {
+                "player_1": {
+                    "role": "villager",
+                    "issues": [],
+                    "good_actions": [{"action": "vote", "reason_summary": "投票"}],
+                    "improvement_suggestions": [],
+                },
+            },
+        }
+
+        consolidator.consolidate(
+            game_id="g1", assignment=assignment,
+            agent_review=agent_review, patch_suggestions=[],
+            summary={"winner": "good"},
+            decision_traces=traces,
+        )
+
+        mem_b = store.get_or_create("agent_b")
+        self.assertIn("agent_a", mem_b.opponent_style_memory)
+        style = mem_b.opponent_style_memory["agent_a"]
+        # 投了不同于焦点的目标，vote_independence应该=1.0
+        self.assertEqual(style.observed_style.get("vote_independence", 0), 1.0)
+
+    def test_opponent_style_records_evidence(self):
+        """opponent_style应记录evidence"""
+        from src.agents.harness.memory_consolidator import MemoryConsolidator
+        from src.agents.harness.agent_identity import GameSeatAssignment
+
+        store = PersistentMemoryStore(memory_dir="/tmp/test_osm_ev")
+        consolidator = MemoryConsolidator(store)
+
+        assignment = GameSeatAssignment(game_id="g1", seat_map={
+            "player_1": "agent_a",
+            "player_2": "agent_b",
+        })
+
+        traces = [{
+            "game_id": "g1", "day": 1, "phase": "speech",
+            "player_id": "player_1",
+            "analysis": {
+                "agenda_initiators": ["player_2"],
+                "echoers": [],
+                "suspicious_players": {},
+                "current_focus": ["player_2"],
+            },
+            "final_action": {"action_type": "speak"},
+        }]
+
+        agent_review = {
+            "player_reviews": {
+                "player_2": {
+                    "role": "villager",
+                    "issues": [],
+                    "good_actions": [{"action": "speak", "reason_summary": "发言"}],
+                    "improvement_suggestions": [],
+                },
+            },
+        }
+
+        consolidator.consolidate(
+            game_id="g1", assignment=assignment,
+            agent_review=agent_review, patch_suggestions=[],
+            summary={"winner": "good"},
+            decision_traces=traces,
+        )
+
+        mem_a = store.get_or_create("agent_a")
+        entry = mem_a.opponent_style_memory.get("agent_b")
+        self.assertIsNotNone(entry)
+        self.assertGreater(len(entry.evidence), 0)
+        # evidence应有具体字段
+        ev = entry.evidence[0]
+        self.assertIn("metric", ev)
+        self.assertIn("summary", ev)
+
+    def test_opponent_style_does_not_store_historical_role(self):
+        """对手风格不存储历史角色，do_not_use_as_identity_evidence=True"""
+        self.store.update_opponent_style(
+            "agent_a", "agent_b",
+            style_updates={
+                "aggression": 0.6,
+                "do_not_use_as_identity_evidence": True,
+            },
+            notes=["风格参考"],
+            evidence=[{"metric": "aggression", "summary": "多次投票"}],
+        )
+
+        mem = self.store.get_or_create("agent_a")
+        entry = mem.opponent_style_memory["agent_b"]
+
+        # 检查所有存储内容不包含角色标签
+        all_text = str(entry.observed_style) + str(entry.notes) + str(entry.evidence)
+        forbidden = ["werewolf", "seer", "witch", "hunter", "guard",
+                     "狼人", "预言家", "女巫", "猎人", "守卫"]
+        for word in forbidden:
+            self.assertNotIn(word, all_text.lower(),
+                            f"opponent_style不应包含历史角色: {word}")
+
+    def test_opponent_style_marked_not_identity_evidence(self):
+        """opponent_style entry必须有do_not_use_as_identity_evidence=True"""
+        self.store.update_opponent_style(
+            "agent_a", "agent_c",
+            style_updates={"aggression": 0.5},
+            evidence=[{"metric": "echo_tendency", "summary": "跟风发言"}],
+        )
+
+        mem = self.store.get_or_create("agent_a")
+        entry = mem.opponent_style_memory["agent_c"]
+
+        self.assertTrue(entry.do_not_use_as_identity_evidence)
+        self.assertGreater(len(entry.evidence), 0)
+
+    def test_retriever_marks_style_memory_not_identity_evidence(self):
+        """MemoryRetriever返回的style必须标记非身份证据"""
+        self.store.update_opponent_style(
+            "agent_a", "agent_d",
+            style_updates={"aggression": 0.7},
+            evidence=[{"metric": "aggression", "summary": "高攻击性"}],
+        )
+
+        retriever = MemoryRetriever(self.store)
+        result = retriever.retrieve(
+            agent_id="agent_a", role="villager", phase="vote",
+            visible_agent_ids=["agent_d"],
+        )
+
+        for note in result.get("opponent_style_notes", []):
+            self.assertTrue(note.get("do_not_use_as_identity_evidence"),
+                           f"opponent_style_note缺少do_not_use_as_identity_evidence标记")
+
 class TestCrossGameReview(unittest.TestCase):
 
     def setUp(self):
@@ -1758,6 +1982,100 @@ class TestSingleGameSummary(unittest.TestCase):
         mus = summary["memory_update_summary"]
         if mus:  # 如果memory目录存在
             self.assertIn("memory_files_updated", mus)
+
+
+class TestBatchSummarySchema(unittest.TestCase):
+    """Step 2: batch summary schema验证"""
+
+    def test_real_batch_summary_schema(self):
+        """batch_summary必须包含所有必需字段"""
+        from scripts.run_batch_games import run_batch_games
+
+        summary = run_batch_games(
+            num_games=1,
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=5555,
+            output="/tmp/test_s2_batch.json",
+            log_dir="/tmp/test_s2_logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        required = [
+            "num_games", "game_ids", "use_real_llm", "use_harness",
+            "use_legacy_agent", "fallback_rate_avg", "invalid_action_total",
+            "total_tokens", "memory_files_updated", "agent_review_paths",
+            "patch_suggestions_paths",
+        ]
+        for field in required:
+            self.assertIn(field, summary, f"batch_summary缺少字段: {field}")
+
+        self.assertTrue(summary["use_harness"])
+        self.assertFalse(summary["use_legacy_agent"])
+
+    def test_batch_summary_contains_agent_assignments_by_game(self):
+        """batch_summary应包含每局的agent_assignments"""
+        from scripts.run_batch_games import run_batch_games
+
+        summary = run_batch_games(
+            num_games=1,
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=6666,
+            output="/tmp/test_s2_batch2.json",
+            log_dir="/tmp/test_s2_logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        # 检查每局summary都有agent_assignments
+        for gs in summary.get("game_summaries", []):
+            self.assertIn("agent_assignments", gs)
+            self.assertIsInstance(gs["agent_assignments"], dict)
+
+    def test_batch_summary_contains_cross_game_review_path(self):
+        """batch_summary必须包含cross_game_review_path"""
+        from scripts.run_batch_games import run_batch_games
+
+        summary = run_batch_games(
+            num_games=2,
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=7777,
+            output="/tmp/test_s2_batch3.json",
+            log_dir="/tmp/test_s2_logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        self.assertIn("cross_game_review_path", summary)
+        cross_path = summary["cross_game_review_path"]
+        if cross_path:
+            self.assertTrue(os.path.exists(cross_path))
+
+    def test_batch_memory_files_updated_count(self):
+        """batch结束后memory_files_updated应非零"""
+        from scripts.run_batch_games import run_batch_games
+
+        summary = run_batch_games(
+            num_games=2,
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=8888,
+            output="/tmp/test_s2_batch4.json",
+            log_dir="/tmp/test_s2_logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        self.assertIn("memory_file_count", summary)
+        # FakeLLM也会产生memory文件（consolidation仍然执行）
+        self.assertGreater(summary.get("memory_file_count", 0), 0)
 
 
 if __name__ == '__main__':

@@ -87,6 +87,7 @@ class OpponentStyleEntry:
     agent_id: str = ""
     observed_style: dict = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    evidence: list[dict] = field(default_factory=list)
     games_observed: int = 0
     do_not_use_as_identity_evidence: bool = True
 
@@ -95,6 +96,7 @@ class OpponentStyleEntry:
             "agent_id": self.agent_id,
             "observed_style": self.observed_style,
             "notes": self.notes,
+            "evidence": self.evidence,
             "games_observed": self.games_observed,
             "do_not_use_as_identity_evidence": self.do_not_use_as_identity_evidence,
         }
@@ -105,6 +107,7 @@ class OpponentStyleEntry:
             agent_id=data.get("agent_id", ""),
             observed_style=data.get("observed_style", {}),
             notes=data.get("notes", []),
+            evidence=data.get("evidence", []),
             games_observed=data.get("games_observed", 0),
             do_not_use_as_identity_evidence=data.get("do_not_use_as_identity_evidence", True),
         )
@@ -207,7 +210,8 @@ class PersistentMemoryStore:
         self.save(agent_id)
 
     def update_opponent_style(self, agent_id: str, opponent_agent_id: str,
-                               style_updates: dict, notes: list[str] = None):
+                               style_updates: dict, notes: list[str] = None,
+                               evidence: list[dict] = None):
         mem = self.get_or_create(agent_id)
         if opponent_agent_id not in mem.opponent_style_memory:
             mem.opponent_style_memory[opponent_agent_id] = OpponentStyleEntry(
@@ -219,6 +223,9 @@ class PersistentMemoryStore:
         if notes:
             entry.notes.extend(notes)
             entry.notes = entry.notes[-5:]
+        if evidence:
+            entry.evidence.extend(evidence)
+            entry.evidence = entry.evidence[-20:]  # 保留最近20条证据
         self.save(agent_id)
 
     def add_game_summary(self, agent_id: str, summary: dict):
