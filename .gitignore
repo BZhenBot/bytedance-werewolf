@@ -16,6 +16,7 @@ dist/
 
 backend/logs/
 backend/runtime/
+logs/
 *_llm_full.json
 *_llm_output.json
 batch_summary.json

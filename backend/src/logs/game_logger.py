@@ -42,15 +42,76 @@ class GameLogger:
         self._log(game_id, entry)
         self._write_log_file(game_id)
     
-    def log_game_end(self, game_id: str, winner: str, reason: str) -> None:
+    def log_game_end(self, game_id: str, winner: str, reason: str, 
+                     win_condition_mode: str = None, alive_roles: Dict[str, int] = None, 
+                     dead_roles: Dict[str, int] = None, 
+                     alive_players: List[str] = None, dead_players: List[str] = None,
+                     total_tokens: int = 0, average_latency_ms: float = 0, fallback_rate: float = 0,
+                     **kwargs) -> None:
         entry = self._create_log_entry(
             'game_end',
             game_id=game_id,
             winner=winner,
-            reason=reason
+            reason=reason,
+            win_condition_mode=win_condition_mode or 'unknown',
+            alive_roles=alive_roles or {},
+            dead_roles=dead_roles or {},
+            alive_players=alive_players or [],
+            dead_players=dead_players or [],
+            total_tokens=total_tokens,
+            average_latency_ms=average_latency_ms,
+            fallback_rate=fallback_rate,
+            **kwargs
         )
         self._log(game_id, entry)
         self._write_log_file(game_id)
+        
+        # 同时导出summary文件
+        self.export_summary(game_id, winner, reason, win_condition_mode, 
+                           alive_roles, dead_roles, alive_players, dead_players,
+                           total_tokens, average_latency_ms, fallback_rate)
+    
+    def export_summary(self, game_id: str, winner: str, reason: str, 
+                       win_condition_mode: str = None, alive_roles: Dict[str, int] = None, 
+                       dead_roles: Dict[str, int] = None,
+                       alive_players: List[str] = None, dead_players: List[str] = None,
+                       total_tokens: int = 0, average_latency_ms: float = 0, fallback_rate: float = 0) -> str:
+        """
+        导出游戏结束摘要文件
+        :param game_id: 游戏ID
+        :param winner: 获胜方
+        :param reason: 胜利原因
+        :param win_condition_mode: 胜利条件模式（slaughter_side/wolf_parity）
+        :param alive_roles: 存活角色统计
+        :param dead_roles: 死亡角色统计
+        :param alive_players: 存活玩家ID列表
+        :param dead_players: 死亡玩家ID列表
+        :param total_tokens: 总Token消耗
+        :param average_latency_ms: 平均延迟(ms)
+        :param fallback_rate: fallback率
+        :return: 输出文件路径
+        """
+        summary = {
+            'game_id': game_id,
+            'timestamp': datetime.now().isoformat(),
+            'winner': winner,
+            'win_reason': reason,
+            'win_condition_mode': win_condition_mode or 'unknown',
+            'alive_players': alive_players or [],
+            'alive_roles': alive_roles or {},
+            'dead_players': dead_players or [],
+            'dead_roles': dead_roles or {},
+            'total_tokens': total_tokens,
+            'average_latency_ms': average_latency_ms,
+            'fallback_rate': fallback_rate,
+            'total_log_count': len(self.logs.get(game_id, []))
+        }
+        
+        output_path = os.path.join(self.log_dir, f"{game_id}_summary.json")
+        with open(output_path, 'w') as f:
+            json.dump(summary, f, indent=2, cls=DateTimeEncoder)
+        
+        return output_path
     
     def log_role_assignment(self, game_id: str, player_id: str, role: Role) -> None:
         entry = self._create_log_entry(
@@ -78,15 +139,128 @@ class GameLogger:
             elimination_type=elimination_type
         )
         self._log(game_id, entry)
+        
+        # 同时记录death_event事件
+        self.log_death_event(game_id, player_id, elimination_type)
     
-    def log_night_action(self, game_id: str, action_type: str, target_id: str) -> None:
+    def log_death_event(self, game_id: str, player_id: str, death_type: str, killer_id: Optional[str] = None) -> None:
+        """
+        记录死亡事件
+        :param game_id: 游戏ID
+        :param player_id: 死亡玩家ID
+        :param death_type: 死亡类型（night/kill/vote/hunter/poison）
+        :param killer_id: 杀手ID（可选）
+        """
+        role = 'unknown'
+        if game_id in self.logs:
+            for entry in self.logs[game_id]:
+                if entry.get('event_type') == 'role_assignment' and entry.get('player_id') == player_id:
+                    role = entry.get('role', 'unknown')
+                    break
+        
+        entry = self._create_log_entry(
+            'death_event',
+            game_id=game_id,
+            player_id=player_id,
+            death_type=death_type,
+            killer_id=killer_id,
+            role=role
+        )
+        self._log(game_id, entry)
+    
+    def log_phase_start(self, game_id: str, phase: GamePhase, night_subphase: Optional[NightPhase] = None) -> None:
+        """
+        记录阶段开始事件
+        :param game_id: 游戏ID
+        :param phase: 当前阶段
+        :param night_subphase: 夜晚子阶段（可选）
+        """
+        entry = self._create_log_entry(
+            'phase_start',
+            game_id=game_id,
+            phase=phase.value,
+            night_subphase=night_subphase.value if night_subphase else None
+        )
+        self._log(game_id, entry)
+    
+    def log_action_resolved(self, game_id: str, player_id: str, action_type: str, target_id: Optional[str] = None, 
+                           success: bool = True, reason: Optional[str] = None) -> None:
+        """
+        记录动作解决事件
+        :param game_id: 游戏ID
+        :param player_id: 执行动作的玩家ID
+        :param action_type: 动作类型
+        :param target_id: 目标玩家ID（可选）
+        :param success: 是否成功
+        :param reason: 失败原因（可选）
+        """
+        entry = self._create_log_entry(
+            'action_resolved',
+            game_id=game_id,
+            player_id=player_id,
+            action_type=action_type,
+            target_id=target_id,
+            success=success,
+            reason=reason
+        )
+        self._log(game_id, entry)
+    
+    def log_phase_resolution(self, game_id: str, phase: GamePhase, eliminated: List[str] = None, 
+                            vote_results: Optional[Dict[str, int]] = None, night_actions: Optional[Dict[str, Any]] = None) -> None:
+        """
+        记录阶段结算事件
+        :param game_id: 游戏ID
+        :param phase: 当前阶段
+        :param eliminated: 本阶段被淘汰的玩家列表
+        :param vote_results: 投票结果（可选）
+        :param night_actions: 夜晚动作汇总（可选）
+        """
+        entry = self._create_log_entry(
+            'phase_resolution',
+            game_id=game_id,
+            phase=phase.value,
+            eliminated=eliminated or [],
+            vote_results=vote_results,
+            night_actions=night_actions
+        )
+        self._log(game_id, entry)
+        self._write_log_file(game_id)
+    
+    def log_night_action(self, game_id: str, action_type: str, target_id: str, actor: str = None, role: str = None, day: int = None, phase: str = None) -> None:
         entry = self._create_log_entry(
             'night_action',
             game_id=game_id,
             action_type=action_type,
-            target_id=target_id
+            target_id=target_id,
+            actor=actor,
+            role=role,
+            day=day,
+            phase=phase
         )
         self._log(game_id, entry)
+    
+    def log_night_kill_resolution(self, game_id: str, day: int, wolf_votes: Dict[str, str], 
+                                   resolution_rule: str, final_target: str, tie_break: Optional[str] = None) -> None:
+        """
+        记录狼人夜刀结算事件
+        :param game_id: 游戏ID
+        :param day: 当前天数
+        :param wolf_votes: 狼人投票详情 {wolf_id: target_id}
+        :param resolution_rule: 决议规则 (majority_vote/wolf_leader/tie_breaker_min_id)
+        :param final_target: 最终目标
+        :param tie_break: 平局打破方式（可选）
+        """
+        entry = self._create_log_entry(
+            'night_kill_resolution',
+            game_id=game_id,
+            day=day,
+            wolf_votes=wolf_votes,
+            resolution_rule=resolution_rule,
+            final_target=final_target,
+            tie_break=tie_break
+        )
+        self._log(game_id, entry)
+        self._write_log_file(game_id)
     
     def log_vote(self, game_id: str, voter_id: str, target_id: str) -> None:
         entry = self._create_log_entry(
@@ -111,6 +285,21 @@ class GameLogger:
             game_id=game_id,
             shooter_id=shooter_id,
             target_id=target_id
+        )
+        self._log(game_id, entry)
+    
+    def log_hunter_shoot_triggered(self, game_id: str, player_id: str, reason: str) -> None:
+        """
+        记录猎人开枪触发事件
+        :param game_id: 游戏ID
+        :param player_id: 猎人玩家ID
+        :param reason: 触发原因（被投票出局/被狼人刀杀）
+        """
+        entry = self._create_log_entry(
+            'hunter_shoot_triggered',
+            game_id=game_id,
+            player_id=player_id,
+            reason=reason
         )
         self._log(game_id, entry)
     

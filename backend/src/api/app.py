@@ -14,6 +14,7 @@ from ..agents.witch_agent import WitchAgent
 from ..agents.hunter_agent import HunterAgent
 from ..agents.guard_agent import GuardAgent
 from ..agents.villager_agent import VillagerAgent
+from ..agents.llm_integration import llm_client
 from ..game.role_manager import Role
 from ..game.phase_manager import GamePhase
 import asyncio
@@ -388,10 +389,31 @@ async def advance_phase(game_id: str) -> Dict[str, Any]:
             return {'success': True, 'phase': 'vote', 'message': '投票平局，请重新投票'}
     
     elif phase_manager.current_phase == GamePhase.JUDGEMENT:
-        winner = engine.check_game_end()
+        end_result = engine.check_game_end_detailed()
+        winner = end_result.get('winner')
         if winner:
             phase_manager.set_game_over()
-            logs[game_id].log_game_end(game_id, winner.value, '游戏结束')
+            
+            alive_players = engine.get_alive_player_ids()
+            dead_players = engine.state.eliminated_players
+            
+            llm_stats = llm_client.get_statistics()
+            total_tokens = llm_stats.get('total_tokens', 0)
+            avg_latency = llm_stats.get('average_latency_ms', 0)
+            
+            logs[game_id].log_game_end(
+                game_id, 
+                winner.value, 
+                end_result.get('win_reason', '游戏结束'),
+                win_condition_mode=end_result.get('win_condition_mode'),
+                alive_roles=end_result.get('alive_roles'),
+                dead_roles=end_result.get('dead_roles'),
+                alive_players=alive_players,
+                dead_players=dead_players,
+                total_tokens=total_tokens,
+                average_latency_ms=avg_latency,
+                fallback_rate=0
+            )
             
             await broadcast_game_state(game_id, 'game_end', {
                 'winner': winner.value,
@@ -697,7 +719,27 @@ async def end_game(game_id: str) -> Dict[str, Any]:
     engine = active_games[game_id]
     winner = engine.check_game_end()
     if winner:
-        logs[game_id].log_game_end(game_id, winner.value, '游戏结束')
+        end_result = engine.check_game_end_detailed()
+        alive_players = engine.get_alive_player_ids()
+        dead_players = engine.state.eliminated_players
+        
+        llm_stats = llm_client.get_statistics()
+        total_tokens = llm_stats.get('total_tokens', 0)
+        avg_latency = llm_stats.get('average_latency_ms', 0)
+        
+        logs[game_id].log_game_end(
+            game_id, 
+            winner.value, 
+            end_result.get('win_reason', '游戏结束'),
+            win_condition_mode=end_result.get('win_condition_mode'),
+            alive_roles=end_result.get('alive_roles'),
+            dead_roles=end_result.get('dead_roles'),
+            alive_players=alive_players,
+            dead_players=dead_players,
+            total_tokens=total_tokens,
+            average_latency_ms=avg_latency,
+            fallback_rate=0
+        )
     
     del active_games[game_id]
     del message_buses[game_id]

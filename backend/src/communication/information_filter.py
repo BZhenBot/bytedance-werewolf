@@ -13,6 +13,113 @@ class InformationFilter:
     def __init__(self, information_control: InformationControl):
         self.information_control = information_control
     
+    def _generate_public_summary(self, public_history: List[Dict[str, Any]], true_state: GameState) -> str:
+        """生成公开历史摘要，避免prompt膨胀"""
+        if not public_history:
+            return "暂无公开信息"
+        
+        focus_targets = set()
+        suspected_players = set()
+        role_claims = {}  # 只包含自跳身份的记录
+        claim_discussions = []  # 记录对他人身份的讨论
+        vote_summary = {}
+        
+        for event in public_history[-10:]:
+            event_type = event.get('type')
+            
+            if event_type == 'public_speech' or event_type == 'speech':
+                content = event.get('content', '')
+                speaker = event.get('speaker_id', event.get('player_id', 'unknown'))
+                
+                if '怀疑' in content or '可疑' in content or '狼' in content:
+                    for pid in [f'player_{i}' for i in range(1, 13)]:
+                        if pid in content and pid != speaker:
+                            suspected_players.add(pid)
+                
+                # 检查身份声明和讨论
+                role_keywords = {'预言家', '女巫', '猎人', '守卫', '平民'}
+                for role_kw in role_keywords:
+                    if role_kw in content:
+                        # 检查是否是自跳身份：需要包含"我是"、"我跳"、"我查验"等自指表达
+                        self_claim_patterns = ['我是', '我跳', '我查验', '我是预言家', '我是女巫', '我是猎人', '我是守卫', '我是平民']
+                        is_self_claim = any(pattern in content for pattern in self_claim_patterns)
+                        
+                        if is_self_claim:
+                            # 只有自跳身份才记录到role_claims
+                            role_claims[speaker] = role_kw
+                        elif '跳' in content:
+                            # 只是讨论他人跳身份，记录到claim_discussions
+                            # 查找是否提到了具体的玩家
+                            mentioned_player = None
+                            for pid in [f'player_{i}' for i in range(1, 13)]:
+                                if pid in content:
+                                    mentioned_player = pid
+                                    break
+                            if mentioned_player:
+                                claim_discussions.append(f"{speaker}讨论{mentioned_player}跳{role_kw}")
+            
+            elif event_type == 'vote':
+                voter = event.get('voter_id', 'unknown')
+                target = event.get('target_id', event.get('target', 'unknown'))
+                if target != 'unknown':
+                    vote_summary[target] = vote_summary.get(target, 0) + 1
+        
+        summary_parts = []
+        
+        # 添加已验证的事实
+        if hasattr(true_state, 'verified_facts') and true_state.verified_facts:
+            verified_strs = []
+            for fact in true_state.verified_facts:
+                if fact.get('type') == 'verified_seer_result':
+                    claimer = fact.get('claimer')
+                    target = fact.get('target')
+                    claimed_result = fact.get('claimed_result')
+                    revealed_role = fact.get('revealed_role')
+                    credibility = fact.get('credibility_delta')
+                    verified_strs.append(f"已验证：{claimer}查杀{target}为{claimed_result}，实际身份{revealed_role}，可信度{credibility}")
+            if verified_strs:
+                summary_parts.append("已验证事实：" + "; ".join(verified_strs))
+        
+        if suspected_players:
+            summary_parts.append(f"被怀疑玩家: {', '.join(suspected_players)}")
+        if role_claims:
+            claims_str = ', '.join([f"{p}跳{r}" for p, r in role_claims.items()])
+            summary_parts.append(f"跳身份: {claims_str}")
+        if claim_discussions:
+            # 只保留不重复的讨论记录，最多显示2条
+            unique_discussions = list(set(claim_discussions))[:2]
+            summary_parts.append(f"身份讨论: {'; '.join(unique_discussions)}")
+        if vote_summary:
+            vote_str = ', '.join([f"{t}:{v}票" for t, v in vote_summary.items()])
+            summary_parts.append(f"票型: {vote_str}")
+        
+        if summary_parts:
+            return "; ".join(summary_parts)
+        return "暂无关键信息"
+    
+    def _generate_recent_messages(self, public_history: List[Dict[str, Any]]) -> List[str]:
+        """生成最近2条消息的简短摘要"""
+        recent_messages = []
+        
+        for event in reversed(public_history):
+            event_type = event.get('type')
+            
+            if event_type == 'public_speech' or event_type == 'speech':
+                content = event.get('content', '')
+                speaker = event.get('speaker_id', event.get('player_id', 'unknown'))
+                summary = f"{speaker}: {content[:50]}..." if len(content) > 50 else f"{speaker}: {content}"
+                recent_messages.append(summary)
+            
+            elif event_type == 'vote':
+                voter = event.get('voter_id', 'unknown')
+                target = event.get('target_id', event.get('target', 'unknown'))
+                recent_messages.append(f"{voter}投票给{target}")
+            
+            if len(recent_messages) >= 2:
+                break
+        
+        return list(reversed(recent_messages))
+    
     def build_observation(
         self,
         game_id: str,
@@ -49,6 +156,10 @@ class InformationFilter:
         # 角色专属信息
         role_specific_info = self._get_role_specific_info(role, true_state, player)
         
+        # 压缩的公开信息
+        public_summary = self._generate_public_summary(public_history, true_state)
+        recent_messages = self._generate_recent_messages(public_history)
+        
         return Observation(
             game_id=game_id,
             player_id=player_id,
@@ -64,7 +175,9 @@ class InformationFilter:
             legal_targets=legal_targets,
             task_instruction=task_instruction,
             output_schema=output_schema,
-            role_specific_info=role_specific_info
+            role_specific_info=role_specific_info,
+            public_summary=public_summary,
+            recent_messages=recent_messages
         )
     
     def _get_private_history(self, player_id: str, role: Role, true_state: GameState) -> List[Dict[str, Any]]:
@@ -155,7 +268,7 @@ class InformationFilter:
                 actions.append(ActionType.PASS)
                 return actions
             elif role == Role.GUARD:
-                return [ActionType.GUARD]
+                return [ActionType.GUARD, ActionType.PASS]
             else:
                 return [ActionType.PASS]
         
@@ -232,11 +345,11 @@ class InformationFilter:
             },
             "vote": {
                 Role.WEREWOLF: "请投票，优先投出局好人，不要投狼队友。",
-                Role.SEER: "请投票，投给你最怀疑的狼人。",
-                Role.WITCH: "请投票，投给你最怀疑的狼人。",
-                Role.GUARD: "请投票，投给你最怀疑的狼人。",
-                Role.HUNTER: "请投票，投给你最怀疑的狼人。",
-                Role.VILLAGER: "请投票，投给你最怀疑的狼人。"
+                Role.SEER: """请投票，投给你最怀疑的狼人。投票前请分析：1.谁最早提出当前焦点？2.谁只是复述？3.是否存在多人连续攻击同一目标但无新证据？4.被攻击者是否可能是抗推位？5.不能只因为"多人怀疑"就投票。请在reason_summary中给出具体证据。""",
+                Role.WITCH: """请投票，投给你最怀疑的狼人。投票前请分析：1.谁最早提出当前焦点？2.谁只是复述？3.是否存在多人连续攻击同一目标但无新证据？4.被攻击者是否可能是抗推位？5.不能只因为"多人怀疑"就投票。请在reason_summary中给出具体证据。""",
+                Role.GUARD: """请投票，投给你最怀疑的狼人。投票前请分析：1.谁最早提出当前焦点？2.谁只是复述？3.是否存在多人连续攻击同一目标但无新证据？4.被攻击者是否可能是抗推位？5.不能只因为"多人怀疑"就投票。请在reason_summary中给出具体证据。""",
+                Role.HUNTER: """请投票，投给你最怀疑的狼人。投票前请分析：1.谁最早提出当前焦点？2.谁只是复述？3.是否存在多人连续攻击同一目标但无新证据？4.被攻击者是否可能是抗推位？5.不能只因为"多人怀疑"就投票。请在reason_summary中给出具体证据。""",
+                Role.VILLAGER: """请投票，投给你最怀疑的狼人。投票前请分析：1.谁最早提出当前焦点？2.谁只是复述？3.是否存在多人连续攻击同一目标但无新证据？4.被攻击者是否可能是抗推位？5.不能只因为"多人怀疑"就投票。请在reason_summary中给出具体证据。"""
             },
             "hunter_shoot": {
                 Role.HUNTER: "你被投票出局了，请选择你要开枪带走的目标，优先带走狼人。"

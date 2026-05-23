@@ -314,12 +314,6 @@ def run_single_game(
         "log_path": f"{log_dir}/{game_id}.json"
     }
     
-    # 如果使用真实 LLM，添加 token 和费用统计
-    if use_real_llm:
-        from src.agents.llm_integration import llm_client
-        llm_stats = llm_client.get_statistics()
-        summary.update(llm_stats)
-    
     # 写入总结文件
     summary_path = f"{log_dir}/{game_id}_summary.json"
     with open(summary_path, 'w') as f:
@@ -382,16 +376,16 @@ def run_single_game(
     print(f"⏱️  耗时: {duration_ms}ms")
     
     if use_real_llm:
-        from src.agents.llm_integration import llm_client
-        llm_stats = llm_client.get_statistics()
         print(f"\n💰 Token 使用统计:")
-        print(f"   📥 输入 Token: {llm_stats['total_prompt_tokens']}")
-        print(f"   📤 输出 Token: {llm_stats['total_completion_tokens']}")
-        print(f"   📊 总 Token: {llm_stats['total_tokens']}")
-        print(f"   📞 调用次数: {llm_stats['llm_call_count']}")
-        print(f"   ⏱️  平均延迟: {llm_stats['average_latency_ms']}ms")
-        print(f"   💡 平均每次调用 Token: {llm_stats['average_tokens_per_action']}")
-        print(f"   💸 估算费用: ¥{llm_stats['estimated_cost']:.4f}")
+        print(f"   📥 输入 Token: {llm_client.total_prompt_tokens}")
+        print(f"   📤 输出 Token: {llm_client.total_completion_tokens}")
+        print(f"   📊 总 Token: {llm_client.total_tokens}")
+        
+        # 估算费用 (DeepSeek V4 Flash 价格: 约 ¥0.0003/1K 输入, ¥0.0006/1K 输出)
+        input_cost = llm_client.total_prompt_tokens * 0.0003 / 1000
+        output_cost = llm_client.total_completion_tokens * 0.0006 / 1000
+        total_cost = input_cost + output_cost
+        print(f"   💸 估算费用: ¥{total_cost:.4f}")
     
     print(f"{'='*80}\n")
     

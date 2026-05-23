@@ -7,7 +7,7 @@ from .role_manager import Role, Team, Player
 
 
 class GameState:
-    def __init__(self):
+    def __init__(self, win_condition_mode: str = "wolf_parity"):
         self.players: Dict[str, Player] = {}
         self.witch_has_potion: bool = True
         self.witch_has_antidote: bool = True
@@ -24,6 +24,15 @@ class GameState:
         self.current_speaker: Optional[str] = None
         self.eliminated_players: List[str] = []
         self.history: List[Dict[str, Any]] = []  # 添加游戏历史记录
+        # 狼人投票记录
+        self.wolf_votes: Dict[str, str] = {}  # wolf_id -> target_id
+        self.wolf_leader: Optional[str] = None  # 狼队领袖
+        # 胜利条件模式："slaughter_side" 屠边模式，"wolf_parity" 狼人数量相等模式
+        self.win_condition_mode: str = win_condition_mode
+        # 预言家查验声明和验证
+        self.seer_claims: List[Dict[str, Any]] = []  # 预言家查验声明
+        # 已验证的事实
+        self.verified_facts: List[Dict[str, Any]] = []  # 已验证的事实记录
 
 
 class ActionType(str, Enum):
@@ -58,6 +67,8 @@ class Observation(BaseModel):
     task_instruction: str = Field(description="当前阶段的任务说明")
     output_schema: Dict[str, Any] = Field(description="期望的输出JSON Schema")
     role_specific_info: Dict[str, Any] = Field(default_factory=dict, description="角色专属信息")
+    public_summary: str = Field(default="", description="公开信息摘要，包含焦点、被怀疑玩家、跳身份信息、票型摘要")
+    recent_messages: List[str] = Field(default_factory=list, description="最近2条消息的简短摘要")
     
     class Config:
         arbitrary_types_allowed = True

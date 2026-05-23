@@ -180,8 +180,8 @@ class PromptBuilder:
         ActionType.SPEAK: """请以JSON格式返回你的发言内容，格式如下：
 {
     "action_type": "speak",
-    "public_message": "你的发言内容，50-200字",
-    "reason_summary": "你发言的逻辑和目的，100字以内"
+    "public_message": "你的发言内容，40-100字",
+    "reason_summary": "你发言的逻辑和目的，20-50字"
 }""",
         ActionType.PASS: """请以JSON格式返回你的决策，格式如下：
 {
@@ -223,11 +223,15 @@ class PromptBuilder:
             for key, value in observation.role_specific_info.items():
                 parts.append(f"- {key}：{value}")
         
-        # 公开历史
-        if observation.public_history:
-            parts.append("\n公开历史记录（最近5条）：")
-            for event in observation.public_history[-5:]:
-                parts.append(f"- {event.get('timestamp', '')} {event.get('content', '')}")
+        # 公开信息摘要（替代完整历史，减少prompt膨胀）
+        if observation.public_summary:
+            parts.append(f"\n当前局势摘要：{observation.public_summary}")
+        
+        # 最近消息摘要
+        if observation.recent_messages:
+            parts.append("\n最近发言：")
+            for msg in observation.recent_messages:
+                parts.append(f"- {msg}")
         
         # 私有历史
         if observation.private_history:

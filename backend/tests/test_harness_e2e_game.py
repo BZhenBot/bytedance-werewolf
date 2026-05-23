@@ -179,18 +179,34 @@ def test_all_actions_through_rule_engine(game_engine_setup):
     
     assert wolf_id is not None
     
+    # 找到一个非狼人的目标
+    target_id = None
+    for pid, player in engine.state.players.items():
+        if pid != wolf_id and player.role != Role.WEREWOLF:
+            target_id = pid
+            break
+    
+    assert target_id is not None
+    
     action = Action(
         player_id=wolf_id,
         action_type=ActionType.KILL,
-        target="player_2",
+        target=target_id,
         reason_summary="test kill",
         raw_output="test"
     )
     
     assert engine.state.night_kill_target is None
+    # 狼人先投票，不会直接设置 night_kill_target
+    assert not engine.state.wolf_votes
     success = engine.apply_action(action)
     assert success is True
-    assert engine.state.night_kill_target == "player_2"
+    # 检查是否正确添加了投票
+    assert wolf_id in engine.state.wolf_votes
+    assert engine.state.wolf_votes[wolf_id] == target_id
+    # 然后调用 resolve_wolf_votes 来设置最终目标
+    engine.resolve_wolf_votes()
+    assert engine.state.night_kill_target == target_id
 
 
 def test_fallback_does_not_break_game(game_engine_setup):

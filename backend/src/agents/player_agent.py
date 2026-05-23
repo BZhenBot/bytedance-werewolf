@@ -81,14 +81,20 @@ class PlayerAgent:
         # 1. 构建Prompt
         system_prompt, user_prompt = PromptBuilder.build_prompt(observation)
         
-        # 2. 调用LLM
+        # 2. 根据action类型确定context用于选择合适的max_tokens
+        context = 'default'
+        if observation.available_actions:
+            action_type = observation.available_actions[0].value
+            context = action_type
+        
+        # 3. 调用LLM
         raw_output = llm_client.chat([
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt}
-        ])
+        ], context=context)
         
-        # 3. 解析和校验Action（不重试，避免在测试中调用真实LLM）
-        action, retry_count, fallback_used = ActionParser.parse(raw_output, observation, retry_on_failure=False)
+        # 3. 解析和校验Action（允许重试，提高解析成功率）
+        action, retry_count, fallback_used = ActionParser.parse(raw_output, observation, retry_on_failure=True, max_retries=1)
         
         # 4. 记录LLM IO日志
         latency_ms = int((time.time() - start_time) * 1000)

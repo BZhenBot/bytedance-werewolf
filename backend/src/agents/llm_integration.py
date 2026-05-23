@@ -15,6 +15,22 @@ class LLMClient:
         'gpt-3.5-turbo': {'input': 0.001, 'output': 0.002},
         'default': {'input': 0.0003, 'output': 0.0006}
     }
+    
+    # 场景化max_tokens配置
+    # 设置为393216表示完全不限制，让API自由输出，避免截断
+    MAX_TOKENS_CONFIG = {
+        'speak': 393216,         # 发言场景：完全不限制
+        'vote': 393216,          # 投票场景：完全不限制
+        'kill': 393216,          # 狼人刀杀：完全不限制
+        'check': 393216,         # 预言家查验：完全不限制
+        'guard': 393216,         # 守卫守护：完全不限制
+        'heal': 393216,          # 女巫救人：完全不限制
+        'poison': 393216,        # 女巫毒人：完全不限制
+        'pass': 393216,          # 跳过行动：完全不限制
+        'shoot': 393216,         # 猎人开枪：完全不限制
+        'repair_json': 393216,   # JSON修复重试场景：完全不限制
+        'default': 393216       # 默认场景：完全不限制
+    }
 
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None, model: Optional[str] = None):
         self.api_key = api_key or os.environ.get('LLM_API_KEY') or os.environ.get('OPENAI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY')
@@ -27,88 +43,185 @@ class LLMClient:
         self.latency_list: List[int] = []
         self.llm_call_history: List[Dict[str, Any]] = []
         
+        # 输出长度监控
+        self.output_length_history: List[int] = []
+        self.avg_output_length = 0
+        self.max_output_length = 0
+        
+        # 请求限流
+        self.last_request_time = 0
+        self.min_request_interval = 0.5  # 最小请求间隔（秒）- 缩短以加快速度
+        self.empty_response_count = 0
+        self.rate_limit_backoff = 0.5  # 初始退避时间（秒）- 缩短
+        self.max_backoff = 30.0  # 最大退避时间（秒）- 缩短到30秒
+        self.backoff_multiplier = 1.5  # 退避增长系数
+        
         if self.api_key:
             print(f"LLMClient 初始化成功 - 模型: {self.model}, API URL: {self.base_url}")
         else:
             print(f"LLMClient 初始化 - 未配置 API Key，使用 FakeLLM 模式")
 
-    def chat(self, messages: List[Dict[str, str]], temperature: float = 0.7, max_tokens: int = 1000) -> Optional[str]:
+    def get_max_tokens_for_context(self, context: str) -> int:
+        """
+        根据场景获取合适的max_tokens值
+        :param context: 场景类型（speak/vote/skill/default）
+        :return: max_tokens值
+        """
+        return self.MAX_TOKENS_CONFIG.get(context.lower(), self.MAX_TOKENS_CONFIG['default'])
+
+    def update_output_length_stats(self, length: int) -> None:
+        """
+        更新输出长度统计
+        :param length: 输出长度
+        """
+        self.output_length_history.append(length)
+        if len(self.output_length_history) > 100:
+            self.output_length_history = self.output_length_history[-100:]
+        self.avg_output_length = sum(self.output_length_history) / len(self.output_length_history)
+        self.max_output_length = max(self.output_length_history) if self.output_length_history else 0
+
+    def chat(self, messages: List[Dict[str, str]], temperature: float = 0.7, max_tokens: int = 0, 
+             context: str = 'default') -> Optional[str]:
         if not self.api_key:
             return self._mock_response(messages)
+        
+        # 请求限流：确保两次请求之间的最小间隔
+        import time
+        current_time = time.time()
+        time_since_last_request = current_time - self.last_request_time
+        
+        # 如果距离上次请求时间太短，等待一段时间
+        wait_time = max(0, self.min_request_interval - time_since_last_request)
+        # 如果之前有空响应，增加退避时间
+        if self.empty_response_count > 0:
+            wait_time = max(wait_time, self.rate_limit_backoff)
+        
+        if wait_time > 0:
+            print(f"⏱️  请求限流，等待 {wait_time:.1f} 秒...")
+            time.sleep(wait_time)
+        
+        # 根据场景获取合适的max_tokens值
+        if max_tokens == 0:
+            max_tokens = self.get_max_tokens_for_context(context)
         
         print(f"\n{'='*80}")
         print(f"🚀 正在调用 LLM API... (URL: {self.base_url})")
         print(f"🤖 使用模型: {self.model}")
+        print(f"🎯 场景: {context}, max_tokens: {max_tokens}")
         
         last_msg = messages[-1] if messages else {}
         if last_msg.get('role') == 'user':
             print(f"\n📝 用户输入 (前200字符):")
             print(f"{last_msg.get('content', '')[:200]}...")
         
-        try:
-            import requests
-            headers = {
-                'Authorization': f'Bearer {self.api_key}',
-                'Content-Type': 'application/json'
-            }
-            payload = {
-                'model': self.model,
-                'messages': messages,
-                'temperature': temperature,
-                'max_tokens': max_tokens
-            }
-            start_time = datetime.now()
-            
-            response = requests.post(f'{self.base_url}/v1/chat/completions', headers=headers, json=payload, timeout=60)
-            end_time = datetime.now()
-            latency_ms = int((end_time - start_time).total_seconds() * 1000)
-            
-            if response.status_code == 200:
-                data = response.json()
-                content = data.get('choices', [{}])[0].get('message', {}).get('content', '')
-                usage = data.get('usage', {})
-                
-                prompt_tokens = usage.get('prompt_tokens', 0)
-                completion_tokens = usage.get('completion_tokens', 0)
-                total_tokens = usage.get('total_tokens', 0)
-                
-                self.total_prompt_tokens += prompt_tokens
-                self.total_completion_tokens += completion_tokens
-                self.total_tokens += total_tokens
-                self.latency_list.append(latency_ms)
-                
-                llm_call_entry = {
-                    'timestamp': start_time.isoformat(),
+        max_retries = 3
+        for attempt in range(max_retries + 1):
+            try:
+                import requests
+                headers = {
+                    'Authorization': f'Bearer {self.api_key}',
+                    'Content-Type': 'application/json'
+                }
+                payload = {
                     'model': self.model,
-                    'input': messages,
-                    'output': content,
-                    'prompt_tokens': prompt_tokens,
-                    'completion_tokens': completion_tokens,
-                    'total_tokens': total_tokens,
-                    'latency_ms': latency_ms,
+                    'messages': messages,
                     'temperature': temperature,
                     'max_tokens': max_tokens
                 }
-                self.llm_call_history.append(llm_call_entry)
+                start_time = datetime.now()
                 
-                print(f"\n✅ LLM API 调用成功！")
-                print(f"📊 响应长度: {len(content)} 字符")
-                print(f"💰 Token 用量: 输入 {prompt_tokens}, 输出 {completion_tokens}, 总计 {total_tokens}")
-                print(f"📈 累计 Token: {self.total_tokens}")
-                print(f"⏱️  耗时: {latency_ms}ms")
-                print(f"\n💭 LLM 完整响应:")
-                print(f"{'-'*80}")
-                print(content)
-                print(f"{'-'*80}")
-                return content
-            else:
-                print(f"\n❌ LLM API Error: {response.status_code} - {response.text}")
+                response = requests.post(f'{self.base_url}/v1/chat/completions', headers=headers, json=payload, timeout=60)
+                end_time = datetime.now()
+                latency_ms = int((end_time - start_time).total_seconds() * 1000)
+                
+                # 更新上次请求时间
+                self.last_request_time = time.time()
+                
+                if response.status_code == 200:
+                    data = response.json()
+                    content = data.get('choices', [{}])[0].get('message', {}).get('content', '')
+                    usage = data.get('usage', {})
+                    
+                    prompt_tokens = usage.get('prompt_tokens', 0)
+                    completion_tokens = usage.get('completion_tokens', 0)
+                    total_tokens = usage.get('total_tokens', 0)
+                    
+                    self.total_prompt_tokens += prompt_tokens
+                    self.total_completion_tokens += completion_tokens
+                    self.total_tokens += total_tokens
+                    self.latency_list.append(latency_ms)
+                    
+                    llm_call_entry = {
+                        'timestamp': start_time.isoformat(),
+                        'model': self.model,
+                        'input': messages,
+                        'output': content,
+                        'prompt_tokens': prompt_tokens,
+                        'completion_tokens': completion_tokens,
+                        'total_tokens': total_tokens,
+                        'latency_ms': latency_ms,
+                        'temperature': temperature,
+                        'max_tokens': max_tokens,
+                        'attempt': attempt + 1
+                    }
+                    self.llm_call_history.append(llm_call_entry)
+                    
+                    self.update_output_length_stats(len(content))
+                    
+                    # 检查空响应并重试
+                    if not content or not content.strip():
+                        self.empty_response_count += 1
+                        if self.empty_response_count >= 2:
+                            # 如果连续两次空响应，增加退避时间
+                            self.rate_limit_backoff = min(self.rate_limit_backoff * self.backoff_multiplier, self.max_backoff)
+                            print(f"\n⚠️  连续空响应，增加退避时间到 {self.rate_limit_backoff:.1f} 秒")
+                        
+                        if attempt < max_retries:
+                            wait_time = self.rate_limit_backoff * (attempt + 1)
+                            print(f"\n⚠️  LLM API 返回空响应，等待 {wait_time:.1f} 秒后进行第 {attempt + 2} 次重试...")
+                            time.sleep(wait_time)
+                            continue
+                        print(f"\n⚠️  LLM API 返回空响应，已达到最大重试次数")
+                    else:
+                        # 成功响应，重置计数器和退避时间
+                        if self.empty_response_count > 0:
+                            print(f"\n✅ 成功响应，重置空响应计数器")
+                        self.empty_response_count = 0
+                        # 更快恢复退避时间
+                        base_backoff = 0.5  # 初始退避时间
+                        self.rate_limit_backoff = max(base_backoff, self.rate_limit_backoff * 0.5)  # 更快恢复
+                    
+                    print(f"\n✅ LLM API 调用成功！")
+                    print(f"📊 响应长度: {len(content)} 字符")
+                    print(f"💰 Token 用量: 输入 {prompt_tokens}, 输出 {completion_tokens}, 总计 {total_tokens}")
+                    print(f"📈 累计 Token: {self.total_tokens}")
+                    print(f"⏱️  耗时: {latency_ms}ms")
+                    print(f"\n💭 LLM 完整响应:")
+                    print(f"{'-'*80}")
+                    print(content)
+                    print(f"{'-'*80}")
+                    return content
+                else:
+                    # HTTP 错误，增加退避时间
+                    self.rate_limit_backoff = min(self.rate_limit_backoff * self.backoff_multiplier, self.max_backoff)
+                    if attempt < max_retries:
+                        wait_time = self.rate_limit_backoff
+                        print(f"\n❌ LLM API Error: {response.status_code} - {response.text}，等待 {wait_time:.1f} 秒后进行第 {attempt + 2} 次重试...")
+                        time.sleep(wait_time)
+                        continue
+                    print(f"\n❌ LLM API Error: {response.status_code} - {response.text}")
+                    return self._mock_response(messages)
+            except Exception as e:
+                self.rate_limit_backoff = min(self.rate_limit_backoff * self.backoff_multiplier, self.max_backoff)
+                if attempt < max_retries:
+                    wait_time = self.rate_limit_backoff
+                    print(f"\n❌ LLM调用失败: {e}，等待 {wait_time:.1f} 秒后进行第 {attempt + 2} 次重试...")
+                    time.sleep(wait_time)
+                    continue
+                print(f"\n❌ LLM调用失败: {e}")
+                import traceback
+                traceback.print_exc()
                 return self._mock_response(messages)
-        except Exception as e:
-            print(f"\n❌ LLM调用失败: {e}")
-            import traceback
-            traceback.print_exc()
-            return self._mock_response(messages)
     
     def get_statistics(self) -> Dict[str, Any]:
         num_calls = len(self.llm_call_history)
@@ -122,7 +235,10 @@ class LLMClient:
             'estimated_cost': estimated_cost,
             'llm_call_count': num_calls,
             'average_latency_ms': average_latency_ms,
-            'average_tokens_per_action': average_tokens_per_action
+            'average_tokens_per_action': average_tokens_per_action,
+            'average_output_length': round(self.avg_output_length, 2),
+            'max_output_length': self.max_output_length,
+            'output_length_samples': len(self.output_length_history)
         }
     
     def calculate_cost(self) -> float:
@@ -137,6 +253,9 @@ class LLMClient:
         self.total_tokens = 0
         self.latency_list = []
         self.llm_call_history = []
+        self.output_length_history = []
+        self.avg_output_length = 0
+        self.max_output_length = 0
     
     def _mock_response(self, messages: List[Dict[str, str]]) -> str:
         last_message = messages[-1]['content'] if messages else ''

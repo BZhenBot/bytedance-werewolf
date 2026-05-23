@@ -123,7 +123,24 @@ class EvolutionManager:
                 winner = engine.check_game_end()
                 if winner:
                     engine.phase_manager.set_game_over()
-                    logger.log_game_end(game_id, winner.value, '游戏结束')
+                    
+                    end_result = engine.check_game_end_detailed()
+                    alive_players = engine.get_alive_player_ids()
+                    dead_players = engine.state.eliminated_players
+                    
+                    logger.log_game_end(
+                        game_id, 
+                        winner.value, 
+                        end_result.get('win_reason', '游戏结束'),
+                        win_condition_mode=end_result.get('win_condition_mode'),
+                        alive_roles=end_result.get('alive_roles'),
+                        dead_roles=end_result.get('dead_roles'),
+                        alive_players=alive_players,
+                        dead_players=dead_players,
+                        total_tokens=0,
+                        average_latency_ms=0,
+                        fallback_rate=0
+                    )
                     
                     for pid, agent in agents.items():
                         role = agent.role.value

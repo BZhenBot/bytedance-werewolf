@@ -1,4 +1,4 @@
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Any, Tuple
 import asyncio
 from .role_manager import Role, Team, Player, RoleManager
 from .phase_manager import GamePhase, NightPhase, PhaseManager, phase_to_str
@@ -42,11 +42,12 @@ class GameEngine:
     
     def on_phase_change(self, phase: GamePhase, night_subphase: Optional[NightPhase]) -> None:
         self.logger.log_phase_change(self.game_id, phase, night_subphase)
+        self.logger.log_phase_start(self.game_id, phase, night_subphase)
     
-    def initialize_game(self, player_ids: List[str], game_id: str) -> None:
+    def initialize_game(self, player_ids: List[str], game_id: str, win_condition_mode: str = "wolf_parity") -> None:
         self.game_id = game_id
         self.round_number = 1
-        self.state = GameState()
+        self.state = GameState(win_condition_mode=win_condition_mode)
         self.player_agents = {}
         
         role_assignments = RoleManager.assign_roles(player_ids)
@@ -79,33 +80,115 @@ class GameEngine:
         return [p for p in self.get_alive_players() if p.get_team() == Team.GOOD]
     
     def check_game_end(self) -> Optional[Team]:
+        """
+        检查游戏是否结束，返回获胜方（简化版，保持向后兼容）
+        """
+        result = self.check_game_end_detailed()
+        return result.get('winner')
+    
+    def check_game_end_detailed(self) -> Dict[str, Any]:
+        """
+        检查游戏是否结束，返回详细的胜负信息
+        :return: 包含winner、win_reason、win_condition_mode、alive_roles、dead_roles的字典
+        """
         alive_wolves = len(self.get_werewolves())
         alive_good = len(self.get_good_players())
+        total_alive = alive_wolves + alive_good
+        
+        # 统计存活和死亡的角色
+        alive_roles: Dict[str, int] = {}
+        dead_roles: Dict[str, int] = {}
+        
+        for pid, player in self.state.players.items():
+            role_str = player.role.value
+            if player.alive:
+                alive_roles[role_str] = alive_roles.get(role_str, 0) + 1
+            else:
+                dead_roles[role_str] = dead_roles.get(role_str, 0) + 1
+        
+        winner = None
+        win_reason = None
+        win_condition_mode = self.state.win_condition_mode
         
         if alive_wolves == 0:
-            return Team.GOOD
-        if alive_wolves >= alive_good:
-            return Team.WEREWOLF
-        return None
+            winner = Team.GOOD
+            win_reason = '所有狼人已被消灭'
+            win_condition_mode = 'slaughter_side'
+        elif win_condition_mode == "slaughter_side":
+            # 屠边模式：检查是否所有神职或所有平民都死亡
+            alive_good_players = self.get_good_players()
+            alive_villagers = [p for p in alive_good_players if p.role == Role.VILLAGER]
+            alive_gods = [p for p in alive_good_players if p.role in [Role.SEER, Role.WITCH, Role.HUNTER, Role.GUARD]]
+            
+            if not alive_villagers:
+                winner = Team.WEREWOLF
+                win_reason = '所有平民已被消灭（屠边模式）'
+            elif not alive_gods:
+                winner = Team.WEREWOLF
+                win_reason = '所有神职已被消灭（屠边模式）'
+        elif win_condition_mode == "wolf_parity":
+            # 狼人数量相等模式
+            if alive_wolves >= alive_good and total_alive > 0:
+                winner = Team.WEREWOLF
+                win_reason = f'狼人数量({alive_wolves})大于等于好人数量({alive_good})'
+        
+        return {
+            'winner': winner,
+            'win_reason': win_reason,
+            'win_condition_mode': win_condition_mode,
+            'alive_wolves': alive_wolves,
+            'alive_good': alive_good,
+            'alive_roles': alive_roles,
+            'dead_roles': dead_roles
+        }
     
     def process_night_actions(self) -> List[str]:
         eliminated = []
+        night_actions_summary = {}
+        
+        # 先进行狼人投票结算
+        if self.state.wolf_votes:
+            self.resolve_wolf_votes()
         
         if self.state.night_kill_target and self.state.night_kill_target != self.state.night_guard_target:
             if self.state.night_kill_target != self.state.night_heal_target:
                 eliminated.append(self.state.night_kill_target)
                 self.state.players[self.state.night_kill_target].killed_at_night = True
                 self.state.players[self.state.night_kill_target].alive = False
+            else:
+                night_actions_summary['healed_target'] = self.state.night_kill_target
         
         if self.state.night_poison_target:
             eliminated.append(self.state.night_poison_target)
             self.state.players[self.state.night_poison_target].poisoned = True
             self.state.players[self.state.night_poison_target].alive = False
         
+        # 对每个被淘汰的玩家验证预言家的查验
+        for player_id in eliminated:
+            self._verify_seer_claims_for_eliminated(player_id)
+        
+        # 记录夜晚动作汇总
+        night_actions_summary.update({
+            'kill_target': self.state.night_kill_target,
+            'heal_target': self.state.night_heal_target,
+            'poison_target': self.state.night_poison_target,
+            'guard_target': self.state.night_guard_target,
+            'seer_target': self.state.night_seer_target,
+            'wolf_votes': self.state.wolf_votes
+        })
+        
         for player_id in eliminated:
             self.state.eliminated_players.append(player_id)
             self.message_bus.broadcast_player_eliminated(self.game_id, player_id, "night")
             self.logger.log_player_eliminated(self.game_id, player_id, "night")
+        
+        # 记录夜晚阶段结算
+        self.logger.log_phase_resolution(
+            self.game_id, 
+            GamePhase.NIGHT, 
+            eliminated=eliminated,
+            night_actions=night_actions_summary
+        )
         
         self.state.guard_last_target = self.state.night_guard_target
         self.reset_night_state()
@@ -117,6 +200,132 @@ class GameEngine:
         self.state.night_poison_target = None
         self.state.night_guard_target = None
         self.state.night_seer_target = None
+        self.state.wolf_votes = {}  # 重置狼人投票
+    
+    def set_wolf_vote(self, wolf_id: str, target_id: str) -> bool:
+        """
+        记录单个狼人的投票
+        :param wolf_id: 狼人ID
+        :param target_id: 目标ID
+        :return: 是否成功
+        """
+        if not self.state.players.get(wolf_id) or not self.state.players.get(target_id):
+            return False
+        if self.state.players[wolf_id].role != Role.WEREWOLF:
+            return False
+        if not self.state.players[wolf_id].alive:
+            return False
+        if wolf_id == target_id:
+            return False
+        
+        self.state.wolf_votes[wolf_id] = target_id
+        self.logger.log_event(self.game_id, 'wolf_vote', {
+            'wolf_id': wolf_id,
+            'target_id': target_id
+        })
+        # 同时记录 night_action 日志
+        actor_role = self.state.players[wolf_id].role.value
+        self.logger.log_night_action(self.game_id, "kill", target_id, 
+                                     actor=wolf_id, role=actor_role, 
+                                     day=self.round_number, phase="night")
+        return True
+    
+    def resolve_wolf_votes(self) -> Dict[str, Any]:
+        """
+        解析狼人投票，使用多数决确定最终目标
+        :return: 包含wolf_votes、resolution_rule、final_target的结果字典
+        """
+        wolf_votes = self.state.wolf_votes
+        alive_wolves = self.get_werewolves()
+        wolf_count = len(alive_wolves)
+        
+        if not wolf_votes or wolf_count == 0:
+            return {
+                'wolf_votes': wolf_votes,
+                'resolution_rule': 'no_wolves',
+                'final_target': None,
+                'details': '没有存活的狼人或没有投票'
+            }
+        
+        # 统计投票
+        vote_counts: Dict[str, int] = {}
+        for wolf_id, target_id in wolf_votes.items():
+            vote_counts[target_id] = vote_counts.get(target_id, 0) + 1
+        
+        max_votes = max(vote_counts.values())
+        top_candidates = [target for target, count in vote_counts.items() if count == max_votes]
+        
+        final_target = None
+        resolution_rule = ''
+        
+        if len(top_candidates) == 1:
+            # 有明确的多数票
+            final_target = top_candidates[0]
+            resolution_rule = 'majority'
+        else:
+            # 平票情况
+            if self.state.wolf_leader and self.state.wolf_leader in wolf_votes:
+                # 使用狼队领袖的选择
+                final_target = wolf_votes[self.state.wolf_leader]
+                resolution_rule = 'wolf_leader'
+            else:
+                # 使用确定性的平局打破规则（选择ID最小的目标）
+                final_target = sorted(top_candidates)[0]
+                resolution_rule = 'tie_breaker_min_id'
+        
+        # 记录详细日志
+        self.logger.log_event(self.game_id, 'wolf_vote_resolution', {
+            'wolf_votes': wolf_votes,
+            'vote_counts': vote_counts,
+            'top_candidates': top_candidates,
+            'resolution_rule': resolution_rule,
+            'final_target': final_target,
+            'wolf_leader': self.state.wolf_leader
+        })
+        
+        # 记录狼人夜刀结算日志
+        tie_break = None
+        if resolution_rule == 'tie_breaker_min_id':
+            tie_break = '选择ID最小的目标'
+        elif resolution_rule == 'wolf_leader':
+            tie_break = f'狼队领袖 {self.state.wolf_leader} 裁决'
+        
+        self.logger.log_night_kill_resolution(
+            game_id=self.game_id,
+            day=self.round_number,
+            wolf_votes=wolf_votes,
+            resolution_rule=resolution_rule,
+            final_target=final_target,
+            tie_break=tie_break
+        )
+        
+        # 设置最终目标
+        if final_target:
+            self.state.night_kill_target = final_target
+        
+        return {
+            'wolf_votes': wolf_votes,
+            'vote_counts': vote_counts,
+            'top_candidates': top_candidates,
+            'resolution_rule': resolution_rule,
+            'final_target': final_target
+        }
+    
+    def set_wolf_leader(self, wolf_id: str) -> bool:
+        """
+        设置狼队领袖
+        :param wolf_id: 狼人ID
+        :return: 是否成功
+        """
+        if not self.state.players.get(wolf_id):
+            return False
+        if self.state.players[wolf_id].role != Role.WEREWOLF:
+            return False
+        if not self.state.players[wolf_id].alive:
+            return False
+        
+        self.state.wolf_leader = wolf_id
+        return True
     
     def process_vote(self) -> Optional[str]:
         vote_counts: Dict[str, int] = {}
@@ -140,18 +349,96 @@ class GameEngine:
         self.state.players[eliminated].alive = False
         self.state.eliminated_players.append(eliminated)
         
+        # 验证预言家对该玩家的查验声明
+        self._verify_seer_claims_for_eliminated(eliminated)
+        
         self.message_bus.broadcast_player_eliminated(self.game_id, eliminated, "vote")
         self.logger.log_player_eliminated(self.game_id, eliminated, "vote")
         
+        # 检查被投票出局的是否是猎人，如果是且有开枪能力，触发猎人开枪事件
+        if self.state.players[eliminated].role == Role.HUNTER and self.state.hunter_has_shoot:
+            self.logger.log_hunter_shoot_triggered(self.game_id, eliminated, '被投票出局')
+        
         return eliminated
+
+    def _verify_seer_claims_for_eliminated(self, eliminated_player_id: str) -> None:
+        """
+        当玩家出局时，验证预言家对该玩家的查验声明
+        """
+        eliminated_role = self.state.players[eliminated_player_id].role
+        
+        # 查找针对这个玩家的预言家查验声明
+        for claim in self.state.seer_claims:
+            if claim.get('target') == eliminated_player_id:
+                claimed_result = claim.get('claimed_result')
+                verifier = claim.get('claimer')
+                
+                # 验证结果
+                is_match = (
+                    (claimed_result == 'werewolf' and eliminated_role == Role.WEREWOLF) or
+                    (claimed_result == 'villager' and eliminated_role != Role.WEREWOLF)
+                )
+                
+                # 记录验证事实
+                verified_fact = {
+                    'type': 'verified_seer_result',
+                    'claimer': verifier,
+                    'target': eliminated_player_id,
+                    'claimed_result': claimed_result,
+                    'revealed_role': eliminated_role.value,
+                    'verification': 'matched' if is_match else 'mismatched',
+                    'credibility_delta': '+high' if is_match else '-high',
+                    'day': self.round_number
+                }
+                self.state.verified_facts.append(verified_fact)
+                
+                # 记录日志
+                self.logger.log_event(self.game_id, 'verified_fact', verified_fact)
+
+    def record_seer_claim(self, claimer_id: str, target_id: str, claimed_result: str, day: int) -> None:
+        """
+        记录预言家的查验声明
+        """
+        # 检查目标在声明时是否存活
+        target_alive_at_claim = self.state.players.get(target_id, {}).alive if self.state.players.get(target_id) else False
+        
+        claim = {
+            'type': 'seer_claim',
+            'claimer': claimer_id,
+            'target': target_id,
+            'claimed_result': claimed_result,
+            'claim_day': day,
+            'target_alive_at_claim_time': target_alive_at_claim
+        }
+        self.state.seer_claims.append(claim)
+        self.logger.log_event(self.game_id, 'seer_claim', claim)
     
-    def process_hunter_shoot(self, shooter_id: str, target_id: str) -> None:
-        if self.state.players[shooter_id].role != Role.HUNTER:
-            return
+    def get_hunter_legal_targets(self, hunter_id: str) -> List[str]:
+        """
+        获取猎人开枪的合法目标列表
+        :param hunter_id: 猎人玩家ID
+        :return: 合法目标列表（所有存活玩家，排除猎人自己）
+        """
+        legal_targets = [
+            pid for pid in self.get_alive_player_ids()
+            if pid != hunter_id
+        ]
+        return legal_targets
+    
+    def process_hunter_shoot(self, shooter_id: str, target_id: str) -> bool:
+        """
+        处理猎人开枪
+        :param shooter_id: 开枪的猎人ID
+        :param target_id: 被射击的目标ID
+        :return: 是否成功开枪
+        """
+        player = self.state.players.get(shooter_id)
+        if not player or player.role != Role.HUNTER:
+            return False
         if not self.state.hunter_has_shoot:
-            return
+            return False
         if not self.state.players.get(target_id):
-            return
+            return False
         
         self.state.players[target_id].alive = False
         self.state.eliminated_players.append(target_id)
@@ -159,32 +446,59 @@ class GameEngine:
         
         self.message_bus.broadcast_player_eliminated(self.game_id, target_id, "hunter")
         self.logger.log_hunter_shoot(self.game_id, shooter_id, target_id)
+        
+        return True
     
-    def set_night_kill(self, target_id: str) -> None:
+    def set_night_kill(self, target_id: str, actor_id: str = None) -> None:
         self.state.night_kill_target = target_id
-        self.logger.log_night_action(self.game_id, "kill", target_id)
+        actor_role = None
+        if actor_id and self.state.players.get(actor_id):
+            actor_role = self.state.players[actor_id].role.value
+        self.logger.log_night_action(self.game_id, "kill", target_id, 
+                                     actor=actor_id, role=actor_role, 
+                                     day=self.round_number, phase="night")
     
-    def set_night_heal(self, target_id: str) -> None:
+    def set_night_heal(self, target_id: str, actor_id: str = None) -> None:
         if self.state.witch_has_antidote:
             self.state.night_heal_target = target_id
             self.state.witch_has_antidote = False
-            self.logger.log_night_action(self.game_id, "heal", target_id)
+            actor_role = None
+            if actor_id and self.state.players.get(actor_id):
+                actor_role = self.state.players[actor_id].role.value
+            self.logger.log_night_action(self.game_id, "heal", target_id, 
+                                         actor=actor_id, role=actor_role, 
+                                         day=self.round_number, phase="night")
     
-    def set_night_poison(self, target_id: str) -> None:
+    def set_night_poison(self, target_id: str, actor_id: str = None) -> None:
         if self.state.witch_has_potion:
             self.state.night_poison_target = target_id
             self.state.witch_has_potion = False
-            self.logger.log_night_action(self.game_id, "poison", target_id)
+            actor_role = None
+            if actor_id and self.state.players.get(actor_id):
+                actor_role = self.state.players[actor_id].role.value
+            self.logger.log_night_action(self.game_id, "poison", target_id, 
+                                         actor=actor_id, role=actor_role, 
+                                         day=self.round_number, phase="night")
     
-    def set_night_guard(self, target_id: str) -> None:
+    def set_night_guard(self, target_id: str, actor_id: str = None) -> None:
         self.state.night_guard_target = target_id
-        self.logger.log_night_action(self.game_id, "guard", target_id)
+        actor_role = None
+        if actor_id and self.state.players.get(actor_id):
+            actor_role = self.state.players[actor_id].role.value
+        self.logger.log_night_action(self.game_id, "guard", target_id, 
+                                     actor=actor_id, role=actor_role, 
+                                     day=self.round_number, phase="night")
     
-    def set_night_seer(self, target_id: str) -> None:
+    def set_night_seer(self, target_id: str, actor_id: str = None) -> None:
         self.state.night_seer_target = target_id
         result = self.state.players[target_id].role
         self.state.seer_results[target_id] = result
-        self.logger.log_night_action(self.game_id, "seer", target_id)
+        actor_role = None
+        if actor_id and self.state.players.get(actor_id):
+            actor_role = self.state.players[actor_id].role.value
+        self.logger.log_night_action(self.game_id, "seer", target_id, 
+                                     actor=actor_id, role=actor_role, 
+                                     day=self.round_number, phase="night")
         return result
     
     def cast_vote(self, voter_id: str, target_id: str) -> bool:
@@ -357,11 +671,91 @@ class GameEngine:
         
         return action
     
+    def validate_action_schema(self, action: Action) -> Tuple[bool, List[str]]:
+        """
+        校验Action的schema合法性
+        :param action: 要校验的Action对象
+        :return: (是否合法, 错误信息列表)
+        """
+        errors = []
+        
+        # 1. 校验action_type是否为系统定义的合法类型
+        valid_action_types = [at.value for at in ActionType]
+        action_type_str = action.action_type.value if action.action_type else None
+        if not action_type_str or action_type_str not in valid_action_types:
+            errors.append(f"无效的action_type: {action_type_str}，合法类型为: {valid_action_types}")
+        
+        # 2. 校验target是否在合法目标列表中（如果需要target的话）
+        actions_needing_target = [
+            ActionType.KILL, ActionType.CHECK, ActionType.HEAL, 
+            ActionType.POISON, ActionType.GUARD, ActionType.SHOOT, ActionType.VOTE
+        ]
+        
+        if action.action_type in actions_needing_target:
+            # 获取当前角色的合法目标
+            legal_targets = self.get_legal_targets(action.player_id, action.action_type)
+            
+            if action.target is None:
+                errors.append(f"{action.action_type.value} 行动需要指定target")
+            elif legal_targets and action.target not in legal_targets:
+                errors.append(f"target '{action.target}' 不在合法目标列表中: {legal_targets}")
+        
+        # 3. 校验speak动作必须包含非空的public_message
+        if action.action_type == ActionType.SPEAK:
+            if not action.public_message or action.public_message.strip() == "":
+                errors.append("speak行动必须包含非空的public_message字段")
+        
+        # 4. 校验玩家是否存在且存活
+        player = self.state.players.get(action.player_id)
+        if not player:
+            errors.append(f"玩家 {action.player_id} 不存在")
+        elif not player.alive:
+            errors.append(f"玩家 {action.player_id} 已死亡，无法执行行动")
+        
+        return len(errors) == 0, errors
+    
+    def get_legal_targets(self, player_id: str, action_type: ActionType) -> List[str]:
+        """
+        获取指定玩家执行指定行动的合法目标列表
+        :param player_id: 玩家ID
+        :param action_type: 行动类型
+        :return: 合法目标ID列表
+        """
+        alive_players = self.get_alive_player_ids()
+        player = self.state.players.get(player_id)
+        
+        if action_type == ActionType.KILL:
+            return [pid for pid in alive_players if pid != player_id]
+        elif action_type == ActionType.CHECK:
+            return [pid for pid in alive_players if pid != player_id]
+        elif action_type == ActionType.HEAL:
+            return alive_players
+        elif action_type == ActionType.POISON:
+            return alive_players
+        elif action_type == ActionType.GUARD:
+            return alive_players
+        elif action_type == ActionType.SHOOT:
+            return [pid for pid in alive_players if pid != player_id]
+        elif action_type == ActionType.VOTE:
+            return [pid for pid in alive_players if pid != player_id]
+        else:
+            return []
+    
     def apply_action(self, action: Action) -> bool:
         """
         应用Action到游戏状态，由RuleEngine裁决
         只有经过这里的Action才能修改游戏状态
         """
+        # 首先进行schema校验
+        is_valid, validation_errors = self.validate_action_schema(action)
+        if not is_valid:
+            self.logger.log_event(self.game_id, 'action_validation_failed', {
+                'player_id': action.player_id,
+                'action_type': action.action_type.value if action.action_type else 'unknown',
+                'errors': validation_errors
+            })
+            return False
+        
         player = self.state.players.get(action.player_id)
         if not player or not player.alive:
             return False
@@ -369,27 +763,28 @@ class GameEngine:
         try:
             if action.action_type == ActionType.KILL:
                 if action.target:
-                    self.set_night_kill(action.target)
+                    # 狼人先投票，不直接设置night_kill_target
+                    self.set_wolf_vote(action.player_id, action.target)
                     return True
             
             elif action.action_type == ActionType.CHECK:
                 if action.target:
-                    self.set_night_seer(action.target)
+                    self.set_night_seer(action.target, actor_id=action.player_id)
                     return True
             
             elif action.action_type == ActionType.HEAL:
                 if action.target:
-                    self.set_night_heal(action.target)
+                    self.set_night_heal(action.target, actor_id=action.player_id)
                     return True
             
             elif action.action_type == ActionType.POISON:
                 if action.target:
-                    self.set_night_poison(action.target)
+                    self.set_night_poison(action.target, actor_id=action.player_id)
                     return True
             
             elif action.action_type == ActionType.GUARD:
                 if action.target:
-                    self.set_night_guard(action.target)
+                    self.set_night_guard(action.target, actor_id=action.player_id)
                     return True
             
             elif action.action_type == ActionType.SHOOT:

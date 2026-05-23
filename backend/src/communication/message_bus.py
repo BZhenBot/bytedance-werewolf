@@ -200,5 +200,73 @@ class MessageBus:
         ]
         return public[-limit:]
     
+    def send_message(self, message: Message) -> bool:
+        """
+        发送消息，返回是否成功
+        :param message: 消息对象
+        :return: 是否成功发送给所有目标
+        """
+        self.message_history.append(message)
+        success = True
+        
+        if message.target_ids:
+            for target_id in message.target_ids:
+                if target_id in self.subscribers and self._check_filters(target_id, message):
+                    try:
+                        self.subscribers[target_id](message)
+                    except Exception:
+                        success = False
+        else:
+            for player_id, callback in self.subscribers.items():
+                if self._check_filters(player_id, message):
+                    try:
+                        callback(message)
+                    except Exception:
+                        success = False
+        
+        return success
+    
+    def broadcast_message(
+        self, 
+        message_type: MessageType, 
+        sender_id: str, 
+        content: str, 
+        target_ids: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None
+    ) -> bool:
+        """
+        通用消息广播方法，支持重试机制和错误处理
+        :param message_type: 消息类型
+        :param sender_id: 发送者ID
+        :param content: 消息内容
+        :param target_ids: 目标玩家ID列表，None表示广播给所有订阅者
+        :param metadata: 额外元数据
+        :return: 是否成功广播
+        """
+        max_retries = 3
+        retry_delay = 0.1
+        
+        for attempt in range(max_retries):
+            try:
+                message = Message(
+                    message_id=f"{sender_id}_{message_type.value}_{datetime.now().timestamp()}",
+                    sender_id=sender_id,
+                    content=content,
+                    message_type=message_type,
+                    target_ids=target_ids,
+                    metadata=metadata if metadata else {}
+                )
+                if self.send_message(message):
+                    return True
+                raise Exception("Callback execution failed")
+            except Exception as e:
+                if attempt < max_retries - 1:
+                    import time
+                    time.sleep(retry_delay * (attempt + 1))
+                    continue
+                else:
+                    print(f"❌ 消息广播失败（已重试{max_retries}次）: {str(e)}")
+                    return False
+    
     def clear_history(self) -> None:
         self.message_history = []
