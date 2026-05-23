@@ -259,14 +259,17 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=str, default="batch_summary.json", help="输出总结文件路径")
     parser.add_argument("--log-dir", type=str, default="logs", help="日志目录")
     parser.add_argument("--max-workers", type=int, default=1, help="最大并行数，默认串行运行")
-    parser.add_argument("--use-harness", type=bool, default=True, help="是否使用AgentHarness")
-    parser.add_argument("--enable-persistent-memory", type=bool, default=True, help="是否启用跨局记忆")
+    parser.add_argument("--no-harness", action="store_true", default=False, help="禁用AgentHarness")
+    parser.add_argument("--no-persistent-memory", action="store_true", default=False, help="禁用跨局记忆")
     parser.add_argument("--agent-pool", type=str, default="default_12", help="Agent池名称")
 
     args = parser.parse_args()
 
+    use_harness = not args.no_harness
+    enable_persistent_memory = not args.no_persistent_memory
+
     # 验证
-    if args.use_harness and args.use_legacy_agent:
+    if use_harness and args.use_legacy_agent:
         print("错误：use_harness=True 与 use_legacy_agent=True 冲突")
         sys.exit(1)
 
@@ -282,7 +285,7 @@ if __name__ == "__main__":
         output=args.output,
         log_dir=args.log_dir,
         max_workers=args.max_workers,
-        use_harness=args.use_harness,
-        enable_persistent_memory=args.enable_persistent_memory,
+        use_harness=use_harness,
+        enable_persistent_memory=enable_persistent_memory,
         agent_pool=args.agent_pool,
     )
