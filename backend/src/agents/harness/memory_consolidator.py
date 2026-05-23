@@ -97,12 +97,107 @@ class MemoryConsolidator:
                 "win_reason": summary.get("win_reason", ""),
             })
 
+            # 采集对手风格观察
+            opponent_styles = self._extract_opponent_styles(
+                player_id, agent_id, player_review, assignment
+            )
+            for obs in opponent_styles:
+                self.memory_store.update_opponent_style(
+                    obs["observer_id"], obs["target_id"],
+                    style_updates=obs["observed_style"],
+                    notes=obs["notes"],
+                )
+
             results[agent_id] = {
                 "new_self_lessons": [l.to_dict() for l in new_self_lessons],
                 "new_role_lessons": [l.to_dict() for l in new_role_lessons],
                 "profile_updates": {},
                 "metrics_update": metrics_update,
+                "opponent_styles_recorded": len(opponent_styles),
             }
+
+        return results
+
+    def _extract_opponent_styles(
+        self, player_id: str, agent_id: str,
+        player_review: dict, assignment: GameSeatAssignment,
+    ) -> list[dict]:
+        """从本局行为中提取该玩家的风格信号，供其他agent观察记录
+
+        返回列表：每个元素为 {observer_id, target_id, style_data}
+        只有风格，不包含本局角色身份。
+        """
+        good_actions = player_review.get("good_actions", [])
+        issues = player_review.get("issues", [])
+
+        total_actions = len(good_actions) + len(issues)
+        if total_actions == 0:
+            return []
+
+        # 统计行为类型
+        vote_actions = 0
+        speech_actions = 0
+        role_claim_actions = 0
+        for ga in good_actions:
+            action = ga.get("action", "")
+            reason = ga.get("reason_summary", "")
+            if action == "vote":
+                vote_actions += 1
+            elif action == "speak":
+                speech_actions += 1
+            # 检测角色声明：发言中提到自己的角色
+            claim_keywords = ["预言家", "女巫", "猎人", "守卫", "村民", "狼人",
+                            "seer", "witch", "hunter", "guard", "villager", "werewolf",
+                            "我是", "我的身份"]
+            if any(kw in reason for kw in claim_keywords):
+                role_claim_actions += 1
+
+        # 统计问题类型
+        echo_issues = 0
+        vote_without_evidence = 0
+        leak_issues = 0
+        for iss in issues:
+            itype = iss.get("type", "")
+            if "follow" in itype or "echo" in itype:
+                echo_issues += 1
+            if "vote_without" in itype or "insufficient_evidence" in itype:
+                vote_without_evidence += 1
+            if "leak" in itype:
+                leak_issues += 1
+
+        # 计算风格指标（0-1 范围）
+        aggression = vote_actions / max(total_actions, 1)
+        echo_tendency = (echo_issues + vote_without_evidence) / max(total_actions, 1)
+        claim_tendency = role_claim_actions / max(total_actions, 1)
+        vote_independence = 1.0 - echo_tendency  # 独立性与跟风对立
+        agenda_initiation = 0.0  # 从per-player数据难以准确检测
+
+        style_data = {
+            "aggression": round(aggression, 2),
+            "echo_tendency": round(echo_tendency, 2),
+            "claim_tendency": round(claim_tendency, 2),
+            "vote_independence": round(vote_independence, 2),
+            "agenda_initiation": round(agenda_initiation, 2),
+            "do_not_use_as_identity_evidence": True,
+            "source_game": player_review.get("game_id", ""),
+        }
+
+        # 为所有其他agent记录这个agent的风格观察
+        results = []
+        for other_player_id, other_agent_id in assignment.seat_map.items():
+            if other_agent_id == agent_id:
+                continue
+            results.append({
+                "observer_id": other_agent_id,
+                "target_id": agent_id,
+                "observed_style": style_data,
+                "notes": [
+                    f"aggression={style_data['aggression']}, "
+                    f"echo={style_data['echo_tendency']}, "
+                    f"independent={style_data['vote_independence']}"
+                ],
+                "games_observed": 1,
+            })
 
         return results
 

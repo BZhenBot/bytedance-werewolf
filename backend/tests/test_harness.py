@@ -1300,10 +1300,166 @@ class TestOpponentStyleMemory(unittest.TestCase):
         self.assertIn("非本局身份信息", prompt)
         self.assertIn("不能作为身份判断依据", prompt)
 
+    def test_opponent_style_memory_collected(self):
+        """对手风格应在consolidation后被记录"""
+        from src.agents.harness.memory_consolidator import MemoryConsolidator
+        from src.agents.harness.agent_identity import GameSeatAssignment
 
-# ================================================================
-# Round 6-E: CrossGameReview 测试
-# ================================================================
+        store = PersistentMemoryStore(memory_dir="/tmp/test_osm")
+        consolidator = MemoryConsolidator(store)
+
+        # 模拟3个agent/player的对局
+        seat_map = {
+            "player_1": "agent_a",
+            "player_2": "agent_b",
+            "player_3": "agent_c",
+        }
+        assignment = GameSeatAssignment(game_id="g1", seat_map=seat_map)
+
+        agent_review = {
+            "player_reviews": {
+                "player_1": {
+                    "role": "villager",
+                    "issues": [{"type": "vote_without_evidence", "detail": "跟票无证据"}],
+                    "good_actions": [
+                        {"action": "speak", "reason_summary": "讨论发言"},
+                        {"action": "vote", "reason_summary": "投票放逐"},
+                    ],
+                    "improvement_suggestions": [],
+                },
+                "player_2": {
+                    "role": "werewolf",
+                    "issues": [{"type": "follow_vote", "detail": "跟风投票"}],
+                    "good_actions": [
+                        {"action": "speak", "reason_summary": "讨论发言"},
+                        {"action": "vote", "reason_summary": "作为狼人，投票放逐预言家"},
+                    ],
+                    "improvement_suggestions": [],
+                },
+                "player_3": {
+                    "role": "seer",
+                    "issues": [],
+                    "good_actions": [
+                        {"action": "speak", "reason_summary": "我是预言家，昨晚查了..."},
+                        {"action": "vote", "reason_summary": "投票放逐"},
+                    ],
+                    "improvement_suggestions": [],
+                },
+            },
+        }
+
+        consolidator.consolidate(
+            game_id="g1", assignment=assignment,
+            agent_review=agent_review, patch_suggestions=[],
+            summary={"winner": "werewolf", "win_reason": "狼人存活"},
+        )
+
+        # 验证：agent_b应该观察到agent_a的风格
+        mem_b = store.get_or_create("agent_b")
+        self.assertIn("agent_a", mem_b.opponent_style_memory)
+        style_a = mem_b.opponent_style_memory["agent_a"]
+        self.assertGreater(style_a.games_observed, 0)
+        # aggression > 0 因为有vote行为
+        self.assertGreater(style_a.observed_style.get("aggression", 0), 0)
+
+        # 验证：agent_a应该观察到agent_c（有claim_tendency）
+        mem_a = store.get_or_create("agent_a")
+        self.assertIn("agent_c", mem_a.opponent_style_memory)
+        style_c = mem_a.opponent_style_memory["agent_c"]
+        self.assertGreater(style_c.observed_style.get("claim_tendency", 0), 0)
+
+    def test_opponent_style_memory_does_not_store_historical_role(self):
+        """对手风格不得存储历史角色身份"""
+        from src.agents.harness.memory_consolidator import MemoryConsolidator
+        from src.agents.harness.agent_identity import GameSeatAssignment
+
+        store = PersistentMemoryStore(memory_dir="/tmp/test_osm2")
+        consolidator = MemoryConsolidator(store)
+
+        assignment = GameSeatAssignment(game_id="g1", seat_map={
+            "player_1": "agent_a",
+            "player_2": "agent_b",
+        })
+
+        agent_review = {
+            "player_reviews": {
+                "player_1": {
+                    "role": "werewolf",  # 本局是狼人 - 不得泄露
+                    "issues": [],
+                    "good_actions": [
+                        {"action": "speak", "reason_summary": "讨论发言"},
+                    ],
+                    "improvement_suggestions": [],
+                },
+                "player_2": {
+                    "role": "villager",
+                    "issues": [],
+                    "good_actions": [
+                        {"action": "speak", "reason_summary": "讨论发言"},
+                    ],
+                    "improvement_suggestions": [],
+                },
+            },
+        }
+
+        consolidator.consolidate(
+            game_id="g1", assignment=assignment,
+            agent_review=agent_review, patch_suggestions=[],
+            summary={"winner": "werewolf", "win_reason": ""},
+        )
+
+        # 验证：agent_b的opponent_style中不包含"werewolf"或角色身份
+        mem_b = store.get_or_create("agent_b")
+        if "agent_a" in mem_b.opponent_style_memory:
+            entry = mem_b.opponent_style_memory["agent_a"]
+            style_str = str(entry.observed_style).lower()
+            notes_str = str(entry.notes).lower()
+            self.assertNotIn("werewolf", style_str)
+            self.assertNotIn("werewolf", notes_str)
+            self.assertNotIn("狼人", style_str)
+            self.assertNotIn("狼人", notes_str)
+            # 必须标记为不能用作身份证据
+            self.assertTrue(entry.do_not_use_as_identity_evidence)
+
+    def test_opponent_style_not_used_as_identity_evidence(self):
+        """opponent_style必须有do_not_use_as_identity_evidence标记"""
+        store = PersistentMemoryStore(memory_dir="/tmp/test_osm3")
+
+        store.update_opponent_style(
+            "agent_a", "agent_b",
+            style_updates={"aggression": 0.8, "echo_tendency": 0.2},
+            notes=["高攻击性"],
+        )
+
+        mem = store.get_or_create("agent_a")
+        entry = mem.opponent_style_memory["agent_b"]
+        self.assertTrue(entry.do_not_use_as_identity_evidence)
+
+    def test_retriever_returns_opponent_style_notes(self):
+        """MemoryRetriever应返回对手风格注释"""
+        store = PersistentMemoryStore(memory_dir="/tmp/test_osm4")
+
+        # 预先存储对手风格
+        store.update_opponent_style(
+            "agent_a", "agent_b",
+            style_updates={
+                "aggression": 0.7,
+                "do_not_use_as_identity_evidence": True,
+            },
+            notes=["高攻击性，多次主动投票"],
+        )
+
+        retriever = MemoryRetriever(store)
+        result = retriever.retrieve(
+            agent_id="agent_a", role="villager", phase="vote",
+            visible_agent_ids=["agent_b"],
+        )
+
+        self.assertGreater(len(result["opponent_style_notes"]), 0)
+        note = result["opponent_style_notes"][0]
+        self.assertEqual(note["agent_id"], "agent_b")
+        self.assertTrue(note["do_not_use_as_identity_evidence"])
+        self.assertIn("reason_for_retrieval", note)
 
 class TestCrossGameReview(unittest.TestCase):
 
