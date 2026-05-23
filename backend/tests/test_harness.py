@@ -1361,5 +1361,78 @@ class TestCrossGameReview(unittest.TestCase):
         self.assertTrue(has_vote_recommendation)
 
 
+class TestBatchGames(unittest.TestCase):
+    """Step 3: 批量游戏harness集成测试"""
+
+    def test_batch_games_uses_harness(self):
+        """批量游戏默认使用harness"""
+        from scripts.run_batch_games import run_batch_games
+
+        # 用FakeLLM快速跑2局验证harness集成
+        summary = run_batch_games(
+            num_games=2,
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=2,
+            seed=42,
+            output="/tmp/test_batch_summary.json",
+            log_dir="/tmp/test_batch_logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        self.assertTrue(summary["use_harness"])
+        self.assertFalse(summary["use_legacy_agent"])
+        self.assertEqual(summary["num_games"], 2)
+        self.assertGreater(len(summary["game_ids"]), 0)
+        self.assertIn("fallback_rate_avg", summary)
+        self.assertIn("invalid_action_total", summary)
+        self.assertIn("total_tokens", summary)
+
+        # 验证memory文件
+        self.assertIn("memory_files_updated", summary)
+        self.assertIn("agent_review_paths", summary)
+        self.assertIn("patch_suggestions_paths", summary)
+
+    def test_batch_games_rejects_legacy_when_harness_enabled(self):
+        """harness开启时拒绝legacy agent"""
+        from scripts.run_batch_games import run_batch_games
+
+        with self.assertRaises(ValueError):
+            run_batch_games(
+                num_games=1,
+                use_legacy_agent=True,
+                use_real_llm=False,
+                use_harness=True,
+                log_dir="/tmp/test_batch_logs",
+            )
+
+    def test_batch_summary_contains_memory_stats(self):
+        """batch_summary包含memory统计"""
+        from scripts.run_batch_games import run_batch_games
+        import shutil, os
+
+        # 清理测试memory目录
+        test_memory = "/tmp/test_data_memory"
+        if os.path.exists(test_memory):
+            shutil.rmtree(test_memory)
+
+        summary = run_batch_games(
+            num_games=1,
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=2,
+            seed=99,
+            output="/tmp/test_batch_summary2.json",
+            log_dir="/tmp/test_batch_logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        self.assertIn("memory_file_count", summary)
+        self.assertIn("game_ids", summary)
+        self.assertEqual(len(summary["game_ids"]), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

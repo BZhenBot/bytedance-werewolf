@@ -69,9 +69,15 @@ def run_single_game(
     use_real_llm: bool = False,
     max_days: int = 10,
     seed: int = None,
-    log_dir: str = "logs"
+    log_dir: str = "logs",
+    use_harness: bool = True,
+    enable_persistent_memory: bool = True,
 ) -> Dict[str, Any]:
     """运行单局游戏"""
+    # 验证冲突
+    if use_harness and use_legacy_agent:
+        raise ValueError("use_harness=True 与 use_legacy_agent=True 冲突")
+
     game_id = str(uuid.uuid4())[:8]
     print(f"开始游戏，Game ID: {game_id}")
 
@@ -389,6 +395,8 @@ def run_single_game(
         "duration_ms": duration_ms,
         "use_legacy_agent": use_legacy_agent,
         "use_real_llm": use_real_llm,
+        "use_harness": use_harness,
+        "enable_persistent_memory": enable_persistent_memory,
         "seed": seed,
         "log_path": f"{log_dir}/{game_id}.json",
         "decision_trace_count": decision_trace_count,
@@ -396,11 +404,6 @@ def run_single_game(
         "agent_review_path": review_path,
         "patch_suggestions_path": patch_path,
     }
-
-    # 写入总结文件
-    summary_path = f"{log_dir}/{game_id}_summary.json"
-    with open(summary_path, 'w') as f:
-        json.dump(summary, f, indent=2, ensure_ascii=False)
 
     # 记录游戏结束日志（含详细胜负信息）
     logger.log_game_end(
@@ -414,8 +417,14 @@ def run_single_game(
         dead_players=[pid for pid in engine.state.players if not engine.state.players[pid].alive],
         total_tokens=stats.get('total_tokens', 0),
         average_latency_ms=stats.get('average_latency_ms', 0),
-        fallback_rate=fallback_rate
+        fallback_rate=fallback_rate,
+        agent_assignments=agent_assignments,
     )
+
+    # 写入富总结文件（覆盖logger生成的简版summary）
+    summary_path = f"{log_dir}/{game_id}_summary.json"
+    with open(summary_path, 'w') as f:
+        json.dump(summary, f, indent=2, ensure_ascii=False)
 
     # 如果使用了真实 LLM，保存 LLM 调用日志
     if use_real_llm:

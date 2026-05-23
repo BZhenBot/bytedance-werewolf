@@ -8,8 +8,8 @@ from typing import List, Dict, Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
 
-# 添加当前目录到 Python 路径
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+sys.path.insert(0, os.path.dirname(__file__))
 
 from run_single_game import run_single_game
 
@@ -22,24 +22,33 @@ def run_batch_games(
     seed: int = None,
     output: str = "batch_summary.json",
     log_dir: str = "logs",
-    max_workers: int = 1  # 默认串行运行，避免并发问题
+    max_workers: int = 1,
+    use_harness: bool = True,
+    enable_persistent_memory: bool = True,
+    agent_pool: str = "default_12",
 ) -> Dict[str, Any]:
     """批量运行多局游戏"""
+    # 验证：harness 开启时不允许 legacy agent
+    if use_harness and use_legacy_agent:
+        raise ValueError("use_harness=True 与 use_legacy_agent=True 冲突，不能同时启用")
+
     print(f"开始批量运行 {num_games} 局游戏...")
-    
+    print(f"  Harness: {use_harness}, Legacy: {use_legacy_agent}")
+    print(f"  PersistentMemory: {enable_persistent_memory}")
+    print(f"  RealLLM: {use_real_llm}, AgentPool: {agent_pool}")
+
     if seed is not None:
         random.seed(seed)
-    
+
     game_summaries: List[Dict[str, Any]] = []
+    game_ids: List[str] = []
     success_count = 0
     failure_count = 0
     start_time = time.time()
-    
-    # 生成每个游戏的随机种子
+
     game_seeds = [random.randint(1, 1000000) for _ in range(num_games)] if seed is None else [seed + i for i in range(num_games)]
-    
+
     if max_workers > 1:
-        # 并行运行
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             futures = []
             for i in range(num_games):
@@ -50,24 +59,26 @@ def run_batch_games(
                     use_real_llm=use_real_llm,
                     max_days=max_days,
                     seed=game_seed,
-                    log_dir=log_dir
+                    log_dir=log_dir,
+                    use_harness=use_harness,
+                    enable_persistent_memory=enable_persistent_memory,
                 )
                 futures.append(future)
-            
+
             for i, future in enumerate(as_completed(futures)):
                 try:
                     summary = future.result()
                     game_summaries.append(summary)
-                    if summary["llm_error_count"] == 0 and summary["winner"] != "draw":
+                    game_ids.append(summary.get("game_id", "?"))
+                    if summary.get("llm_error_count", 0) == 0:
                         success_count += 1
                     else:
                         failure_count += 1
-                    print(f"完成第 {i+1}/{num_games} 局游戏，获胜方: {summary['winner']}")
+                    print(f"完成第 {i+1}/{num_games} 局游戏，获胜方: {summary.get('winner', '?')}")
                 except Exception as e:
                     print(f"第 {i+1} 局游戏运行失败: {e}")
                     failure_count += 1
     else:
-        # 串行运行
         for i in range(num_games):
             print(f"\n=== 第 {i+1}/{num_games} 局游戏 ===")
             try:
@@ -77,10 +88,13 @@ def run_batch_games(
                     use_real_llm=use_real_llm,
                     max_days=max_days,
                     seed=game_seed,
-                    log_dir=log_dir
+                    log_dir=log_dir,
+                    use_harness=use_harness,
+                    enable_persistent_memory=enable_persistent_memory,
                 )
                 game_summaries.append(summary)
-                if summary["llm_error_count"] == 0 and summary["winner"] != "draw":
+                game_ids.append(summary.get("game_id", "?"))
+                if summary.get("llm_error_count", 0) == 0:
                     success_count += 1
                 else:
                     failure_count += 1
@@ -89,34 +103,57 @@ def run_batch_games(
                 import traceback
                 traceback.print_exc()
                 failure_count += 1
-    
-    # 计算统计信息
+
     total_duration_ms = int((time.time() - start_time) * 1000)
-    
-    # 计算各阵营胜率
-    villager_wins = sum(1 for s in game_summaries if s["winner"] == "good")
-    werewolf_wins = sum(1 for s in game_summaries if s["winner"] == "werewolf")
-    draw_games = sum(1 for s in game_summaries if s["winner"] == "draw")
-    
+
+    villager_wins = sum(1 for s in game_summaries if s.get("winner") == "good")
+    werewolf_wins = sum(1 for s in game_summaries if s.get("winner") == "werewolf")
+    draw_games = sum(1 for s in game_summaries if s.get("winner") == "draw")
+
     total_valid_games = villager_wins + werewolf_wins
     villager_win_rate = villager_wins / total_valid_games if total_valid_games > 0 else 0
     werewolf_win_rate = werewolf_wins / total_valid_games if total_valid_games > 0 else 0
-    
-    # 计算平均指标
-    total_days_list = [s["total_days"] for s in game_summaries]
+
+    total_days_list = [s.get("total_days", 0) for s in game_summaries]
     average_days = sum(total_days_list) / len(total_days_list) if total_days_list else 0
-    
-    total_actions_list = [s["total_actions"] for s in game_summaries]
+
+    total_actions_list = [s.get("total_actions", 0) for s in game_summaries]
     average_actions = sum(total_actions_list) / len(total_actions_list) if total_actions_list else 0
-    
-    total_fallback_list = [s["fallback_count"] for s in game_summaries]
+
+    total_fallback_list = [s.get("fallback_count", 0) for s in game_summaries]
     total_fallback = sum(total_fallback_list)
     total_actions_all = sum(total_actions_list)
     fallback_rate = total_fallback / total_actions_all if total_actions_all > 0 else 0
-    
-    # 生成批量总结
+
+    total_invalid = sum(s.get("invalid_action_count", 0) for s in game_summaries)
+    total_tokens = sum(s.get("total_tokens", 0) for s in game_summaries)
+
+    # 收集 memory 文件信息
+    memory_dir = "data/memory"
+    memory_files_updated = []
+    if os.path.isdir(memory_dir):
+        memory_files_updated = sorted(
+            f for f in os.listdir(memory_dir)
+            if f.endswith("_memory.json")
+        )
+
+    agent_review_paths = [
+        s.get("agent_review_path", "") for s in game_summaries
+        if s.get("agent_review_path")
+    ]
+    patch_suggestions_paths = [
+        s.get("patch_suggestions_path", "") for s in game_summaries
+        if s.get("patch_suggestions_path")
+    ]
+
     batch_summary = {
         "num_games": num_games,
+        "use_real_llm": use_real_llm,
+        "use_harness": use_harness,
+        "use_legacy_agent": use_legacy_agent,
+        "enable_persistent_memory": enable_persistent_memory,
+        "agent_pool": agent_pool,
+        "game_ids": game_ids,
         "success_count": success_count,
         "failure_count": failure_count,
         "villager_win_count": villager_wins,
@@ -128,21 +165,23 @@ def run_batch_games(
         "average_actions": round(average_actions, 2),
         "total_fallback_count": total_fallback,
         "total_actions": total_actions_all,
-        "fallback_rate": round(fallback_rate, 4),
+        "fallback_rate_avg": round(fallback_rate, 4),
+        "invalid_action_total": total_invalid,
+        "total_tokens": total_tokens,
         "total_duration_ms": total_duration_ms,
         "average_duration_ms": round(total_duration_ms / num_games, 2) if num_games > 0 else 0,
-        "use_legacy_agent": use_legacy_agent,
-        "use_real_llm": use_real_llm,
         "seed": seed,
-        "game_summaries": game_summaries
+        "memory_files_updated": memory_files_updated,
+        "memory_file_count": len(memory_files_updated),
+        "agent_review_paths": agent_review_paths,
+        "patch_suggestions_paths": patch_suggestions_paths,
+        "game_summaries": game_summaries,
     }
-    
-    # 写入总结文件
+
     with open(output, 'w') as f:
         json.dump(batch_summary, f, indent=2, ensure_ascii=False)
-    
-    # 打印统计结果
-    print("\n" + "="*50)
+
+    print("\n" + "=" * 60)
     print("批量游戏运行完成！")
     print(f"总游戏数: {num_games}")
     print(f"成功局数: {success_count}")
@@ -152,13 +191,14 @@ def run_batch_games(
     print(f"狼人胜率: {werewolf_win_rate:.2%} ({werewolf_wins}局)")
     print(f"平均天数: {average_days:.1f}")
     print(f"平均行动数: {average_actions:.0f}")
-    print(f"总Fallback次数: {total_fallback}")
+    print(f"总Fallback: {total_fallback}, 总Invalid: {total_invalid}")
     print(f"Fallback率: {fallback_rate:.2%}")
+    print(f"总Token: {total_tokens}")
+    print(f"Memory文件: {len(memory_files_updated)}")
     print(f"总耗时: {total_duration_ms/1000:.2f}秒")
-    print(f"平均每局耗时: {total_duration_ms/num_games/1000:.2f}秒")
     print(f"批量总结已保存到: {output}")
-    print("="*50)
-    
+    print("=" * 60)
+
     return batch_summary
 
 
@@ -172,13 +212,20 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=str, default="batch_summary.json", help="输出总结文件路径")
     parser.add_argument("--log-dir", type=str, default="logs", help="日志目录")
     parser.add_argument("--max-workers", type=int, default=1, help="最大并行数，默认串行运行")
-    
+    parser.add_argument("--use-harness", type=bool, default=True, help="是否使用AgentHarness")
+    parser.add_argument("--enable-persistent-memory", type=bool, default=True, help="是否启用跨局记忆")
+    parser.add_argument("--agent-pool", type=str, default="default_12", help="Agent池名称")
+
     args = parser.parse_args()
-    
-    # 确保输出目录存在
+
+    # 验证
+    if args.use_harness and args.use_legacy_agent:
+        print("错误：use_harness=True 与 use_legacy_agent=True 冲突")
+        sys.exit(1)
+
     os.makedirs(os.path.dirname(os.path.abspath(args.output)) if os.path.dirname(args.output) else ".", exist_ok=True)
     os.makedirs(args.log_dir, exist_ok=True)
-    
+
     run_batch_games(
         num_games=args.num_games,
         use_legacy_agent=args.use_legacy_agent,
@@ -187,5 +234,8 @@ if __name__ == "__main__":
         seed=args.seed,
         output=args.output,
         log_dir=args.log_dir,
-        max_workers=args.max_workers
+        max_workers=args.max_workers,
+        use_harness=args.use_harness,
+        enable_persistent_memory=args.enable_persistent_memory,
+        agent_pool=args.agent_pool,
     )
