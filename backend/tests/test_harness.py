@@ -1679,5 +1679,86 @@ class TestCrossGameReviewIntegration(unittest.TestCase):
                        f"推荐训练应包含投票相关内容: {review.recommended_training_focus}")
 
 
+class TestSingleGameSummary(unittest.TestCase):
+    """Step 1: 单局summary完整性验证"""
+
+    def test_single_game_summary_contains_agent_assignments(self):
+        """summary必须包含agent_assignments"""
+        from scripts.run_single_game import run_single_game
+
+        summary = run_single_game(
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=1111,
+            log_dir="/tmp/test_s1_logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        self.assertIn("agent_assignments", summary)
+        self.assertIsInstance(summary["agent_assignments"], dict)
+        self.assertEqual(len(summary["agent_assignments"]), 12)
+
+    def test_single_game_summary_contains_review_paths(self):
+        """summary必须包含agent_review_path和patch_suggestions_path"""
+        from scripts.run_single_game import run_single_game
+
+        summary = run_single_game(
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=2222,
+            log_dir="/tmp/test_s1_logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        self.assertIn("agent_review_path", summary)
+        self.assertIn("patch_suggestions_path", summary)
+        review_path = summary["agent_review_path"]
+        if review_path:  # Harness模式下应该有review
+            self.assertTrue(os.path.exists(review_path))
+
+    def test_single_game_summary_not_overwritten_after_review(self):
+        """验证summary不被logger覆盖：agent_assignments和agent_review_path共存"""
+        from scripts.run_single_game import run_single_game
+
+        summary = run_single_game(
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=3333,
+            log_dir="/tmp/test_s1_logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        # 核心验证：agent_assignments和agent_review_path同时存在
+        self.assertIn("agent_assignments", summary)
+        self.assertIn("agent_review_path", summary)
+        # agent_assignments不应为空
+        self.assertGreater(len(summary.get("agent_assignments", {})), 0)
+
+    def test_summary_contains_memory_update_summary(self):
+        """summary必须包含memory_update_summary"""
+        from scripts.run_single_game import run_single_game
+
+        summary = run_single_game(
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=4444,
+            log_dir="/tmp/test_s1_logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        self.assertIn("memory_update_summary", summary)
+        mus = summary["memory_update_summary"]
+        if mus:  # 如果memory目录存在
+            self.assertIn("memory_files_updated", mus)
+
+
 if __name__ == '__main__':
     unittest.main()

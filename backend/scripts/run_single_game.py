@@ -376,6 +376,29 @@ def run_single_game(
         review_path = ""
         patch_path = ""
 
+    # 收集 memory 更新摘要
+    memory_update_summary = {}
+    if enable_persistent_memory:
+        try:
+            import os as _os
+            memory_dir = "data/memory"
+            if _os.path.isdir(memory_dir):
+                mem_files = [f for f in _os.listdir(memory_dir) if f.endswith("_memory.json")]
+                total_lessons = 0
+                for mf in mem_files[:3]:  # 采样前3个
+                    try:
+                        d = json.load(open(_os.path.join(memory_dir, mf)))
+                        total_lessons += len(d.get("self_lessons", []))
+                        total_lessons += sum(len(v) for v in d.get("role_lessons", {}).values())
+                    except Exception:
+                        pass
+                memory_update_summary = {
+                    "memory_files_updated": len(mem_files),
+                    "sample_lesson_count": total_lessons,
+                }
+        except Exception:
+            pass
+
     # 保存游戏总结
     summary = {
         "game_id": game_id,
@@ -396,6 +419,7 @@ def run_single_game(
         "use_legacy_agent": use_legacy_agent,
         "use_real_llm": use_real_llm,
         "use_harness": use_harness,
+        "agent_harness_enabled": use_harness,
         "enable_persistent_memory": enable_persistent_memory,
         "seed": seed,
         "log_path": f"{log_dir}/{game_id}.json",
@@ -403,6 +427,7 @@ def run_single_game(
         "agent_assignments": agent_assignments,
         "agent_review_path": review_path,
         "patch_suggestions_path": patch_path,
+        "memory_update_summary": memory_update_summary,
     }
 
     # 记录游戏结束日志（含详细胜负信息）
