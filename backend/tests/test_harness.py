@@ -1210,6 +1210,135 @@ class TestPersistentMemory(unittest.TestCase):
         for lesson in result["self_lessons"]:
             self.assertIn("reason_for_retrieval", lesson)
 
+    # ---- Round 7: MemoryRetriever 评分升级 ----
+
+    def test_retriever_score_memory_role_match(self):
+        """score_memory应正确计算role_match分数"""
+        retriever = MemoryRetriever(self.store)
+
+        score, reasons = retriever.score_memory(
+            content="预言家查验应该优先查可疑玩家而非沉默玩家",
+            role="seer", phase="night", confidence=0.7,
+        )
+        self.assertGreater(score, 0.3)
+        self.assertTrue(any("角色匹配" in r for r in reasons))
+        self.assertIn("角色匹配(seer)", " | ".join(reasons))
+
+    def test_retriever_score_memory_phase_match(self):
+        """score_memory应正确计算phase_match分数"""
+        retriever = MemoryRetriever(self.store)
+
+        # 投票相关关键词应有phase_match
+        score_vote, reasons_vote = retriever.score_memory(
+            content="投票前检查证据，勿盲目跟票",
+            role="villager", phase="vote", confidence=0.7,
+        )
+        self.assertTrue(any("阶段匹配" in r for r in reasons_vote))
+
+        # 不相关stage分数应偏低
+        score_night, reasons_night = retriever.score_memory(
+            content="投票前检查证据，勿盲目跟票",
+            role="villager", phase="night", confidence=0.7,
+        )
+        # phase不匹配但role可能匹配，主要验证phase_component
+        phase_reasons = [r for r in reasons_night if "阶段匹配" in r]
+        self.assertTrue(any("投票" not in r for r in phase_reasons))
+
+    def test_retriever_score_memory_issue_match(self):
+        """score_memory应为常见问题关键词加分"""
+        retriever = MemoryRetriever(self.store)
+
+        score, reasons = retriever.score_memory(
+            content="证据不足时不应投票，避免跟票盲投",
+            role="villager", phase="vote", confidence=0.7,
+        )
+        self.assertGreater(score, 0.3)
+        self.assertTrue(any("问题匹配" in r for r in reasons))
+
+    def test_retriever_scores_appear_in_results(self):
+        """每条检索结果必须包含score字段"""
+        mem = self.store.get_or_create("agent_scores")
+        mem.self_lessons.append(Lesson(
+            lesson_id="S1",
+            content="预言家查验可疑玩家比查验沉默玩家更有价值",
+            source_games=["g1"], confidence=0.8,
+        ))
+        mem.self_lessons.append(Lesson(
+            lesson_id="S2",
+            content="跟票不提供额外信息，应独立判断",
+            source_games=["g2"], confidence=0.6,
+        ))
+
+        retriever = MemoryRetriever(self.store)
+        result = retriever.retrieve("agent_scores", "seer", "night")
+
+        for lesson in result["self_lessons"]:
+            self.assertIn("score", lesson)
+            self.assertIsInstance(lesson["score"], float)
+
+        for lesson in result["role_lessons"]:
+            self.assertIn("score", lesson)
+
+    def test_retriever_enforces_total_max_items(self):
+        """retrieve应强制执行全局MAX_TOTAL_ITEMS上限"""
+        mem = self.store.get_or_create("agent_total")
+        # 添加大量self_lessons
+        for i in range(10):
+            mem.self_lessons.append(Lesson(
+                lesson_id=f"T{i}",
+                content=f"投票经验{i}:检查证据再行动",
+                source_games=[f"game_{i}"], confidence=0.7,
+            ))
+
+        # 添加多个role_lessons
+        for i in range(5):
+            self.store.add_role_lesson("agent_total", RoleLesson(
+                role="villager",
+                content=f"村民策略{i}:发言时多分析逻辑而非复述",
+                source_games=[f"game_{i * 2}"], priority="medium",
+            ))
+
+        # 添加opponent style
+        self.store.update_opponent_style("agent_total", "agent_x",
+            style_updates={"aggression": 0.8},
+            notes=["高攻击性玩家"],
+        )
+        self.store.update_opponent_style("agent_total", "agent_y",
+            style_updates={"echo_tendency": 0.9},
+            notes=["易跟风"],
+        )
+        self.store.update_opponent_style("agent_total", "agent_z",
+            style_updates={"vote_independence": 0.95},
+            notes=["独立投票"],
+        )
+
+        retriever = MemoryRetriever(self.store)
+        result = retriever.retrieve(
+            "agent_total", "villager", "vote",
+            visible_agent_ids=["agent_x", "agent_y", "agent_z"],
+        )
+
+        total = len(result["self_lessons"]) + len(result["role_lessons"]) + len(result["opponent_style_notes"])
+        self.assertLessEqual(total, MemoryRetriever.MAX_TOTAL_ITEMS)
+        self.assertLessEqual(len(result["self_lessons"]), 3)
+        self.assertLessEqual(len(result["role_lessons"]), 3)
+
+    def test_retriever_rejects_below_min_score(self):
+        """低分记忆（<MIN_SCORE）应被过滤"""
+        mem = self.store.get_or_create("agent_filter")
+        mem.self_lessons.append(Lesson(
+            lesson_id="low1",
+            content="今天天气真好适合出去散步",  # 完全不相关
+            source_games=["g99"], confidence=0.1,
+        ))
+
+        retriever = MemoryRetriever(self.store)
+        result = retriever.retrieve("agent_filter", "werewolf", "night")
+
+        ids = [l["lesson_id"] for l in result["self_lessons"]]
+        self.assertNotIn("low1", ids, "不相关内容应被过滤")
+        self.assertEqual(len(result["self_lessons"]), 0)
+
 
 # ================================================================
 # Round 6-D: Opponent Style Memory 测试
