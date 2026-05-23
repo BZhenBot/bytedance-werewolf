@@ -146,6 +146,52 @@ def run_batch_games(
         if s.get("patch_suggestions_path")
     ]
 
+    # 跨局分析
+    cross_game_review_path = ""
+    try:
+        from src.agents.harness.cross_game_review import CrossGameReviewer
+        from src.agents.harness.persistent_memory import PersistentMemoryStore
+
+        reviewer = CrossGameReviewer(PersistentMemoryStore())
+        agent_ids = sorted(set(
+            aid for s in game_summaries
+            for aid in s.get("agent_assignments", {}).values()
+        ))
+        if not agent_ids and os.path.isdir("data/memory"):
+            # 从memory文件中提取agent_ids
+            import re
+            agent_ids = sorted(set(
+                re.match(r"(agent_\w+)_memory\.json", f).group(1)
+                for f in os.listdir("data/memory")
+                if f.endswith("_memory.json")
+            ))
+
+        if agent_ids:
+            reviews = reviewer.analyze_all(agent_ids)
+            timestamp = time.strftime("%Y%m%d_%H%M%S")
+            cross_game_review_path = f"{log_dir}/batch_{timestamp}_cross_game_review.json"
+            cross_data = {
+                "timestamp": timestamp,
+                "num_games": num_games,
+                "agent_count": len(agent_ids),
+                "reviews": {aid: r.to_dict() for aid, r in reviews.items()},
+            }
+            with open(cross_game_review_path, "w", encoding="utf-8") as f:
+                json.dump(cross_data, f, indent=2, ensure_ascii=False)
+
+            # 同时写入 data/memory/
+            os.makedirs("data/memory", exist_ok=True)
+            summary_path = "data/memory/cross_game_summary.json"
+            with open(summary_path, "w", encoding="utf-8") as f:
+                json.dump(cross_data, f, indent=2, ensure_ascii=False)
+
+            print(f"\n跨局分析已生成: {cross_game_review_path}")
+            print(f"  分析 {len(agent_ids)} 个agent, {num_games} 局游戏")
+    except Exception as e:
+        print(f"跨局分析生成失败: {e}")
+        import traceback
+        traceback.print_exc()
+
     batch_summary = {
         "num_games": num_games,
         "use_real_llm": use_real_llm,
@@ -175,6 +221,7 @@ def run_batch_games(
         "memory_file_count": len(memory_files_updated),
         "agent_review_paths": agent_review_paths,
         "patch_suggestions_paths": patch_suggestions_paths,
+        "cross_game_review_path": cross_game_review_path,
         "game_summaries": game_summaries,
     }
 

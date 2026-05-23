@@ -1588,6 +1588,95 @@ class TestBatchGames(unittest.TestCase):
         self.assertIn("memory_file_count", summary)
         self.assertIn("game_ids", summary)
         self.assertEqual(len(summary["game_ids"]), 1)
+        self.assertIn("cross_game_review_path", summary)
+
+
+class TestCrossGameReviewIntegration(unittest.TestCase):
+    """Step 5: CrossGameReviewer 集成测试"""
+
+    def setUp(self):
+        import os, glob
+        self.test_dir = "/tmp/test_cgr_int"
+        os.makedirs(self.test_dir, exist_ok=True)
+
+    def tearDown(self):
+        import os, glob, shutil
+        for d in ["/tmp/test_cgr_int", "/tmp/test_batch_cgr"]:
+            if os.path.exists(d):
+                shutil.rmtree(d, ignore_errors=True)
+
+    def test_cross_game_review_triggered_after_batch(self):
+        """batch结束后应触发CrossGameReview"""
+        from scripts.run_batch_games import run_batch_games
+
+        summary = run_batch_games(
+            num_games=2,
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=777,
+            output="/tmp/test_batch_cgr/batch.json",
+            log_dir="/tmp/test_batch_cgr/logs",
+            use_harness=True,
+            enable_persistent_memory=True,
+        )
+
+        cross_path = summary.get("cross_game_review_path", "")
+        self.assertTrue(cross_path, "cross_game_review_path不应为空")
+        if cross_path:
+            self.assertTrue(os.path.exists(cross_path))
+
+    def test_cross_game_review_contains_agent_metrics(self):
+        """cross_game_review应包含agent级别指标"""
+        import json
+        from src.agents.harness.cross_game_review import CrossGameReviewer
+        from src.agents.harness.persistent_memory import PersistentMemoryStore
+
+        store = PersistentMemoryStore(memory_dir="/tmp/test_cgr_int")
+        for aid in ["agent_a", "agent_b"]:
+            store.add_metrics(aid, {
+                "game_id": "g1", "role": "villager",
+                "total_issues": 3, "vote_issues": 2, "leak_issues": 0, "skill_issues": 1,
+            })
+            store.add_game_summary(aid, {
+                "game_id": "g1", "role": "villager", "winner": "good",
+            })
+
+        reviewer = CrossGameReviewer(store)
+        reviews = reviewer.analyze_all(["agent_a", "agent_b"])
+
+        self.assertEqual(len(reviews), 2)
+        for aid, review in reviews.items():
+            self.assertGreater(review.games_played, 0)
+            self.assertIn("villager", review.win_rate_by_role)
+            # common_issues或recommended_training_focus至少有一个非空
+            has_content = len(review.common_issues) > 0 or len(review.recommended_training_focus) > 0
+            self.assertTrue(has_content, f"{aid} 应有common_issues或training_focus")
+
+    def test_cross_game_review_recommends_training_focus(self):
+        """CrossGameReview应根据问题推荐训练重点"""
+        from src.agents.harness.cross_game_review import CrossGameReviewer
+        from src.agents.harness.persistent_memory import PersistentMemoryStore
+
+        store = PersistentMemoryStore(memory_dir="/tmp/test_cgr_int2")
+        store.add_metrics("agent_x", {
+            "game_id": "g1", "role": "villager",
+            "total_issues": 10, "vote_issues": 8, "leak_issues": 0, "skill_issues": 0,
+        })
+        store.add_game_summary("agent_x", {
+            "game_id": "g1", "role": "villager", "winner": "good",
+        })
+
+        reviewer = CrossGameReviewer(store)
+        review = reviewer.analyze("agent_x")
+
+        self.assertGreater(len(review.recommended_training_focus), 0)
+        has_vote_related = any(
+            "投票" in rec or "vote" in rec.lower()
+            for rec in review.recommended_training_focus
+        )
+        self.assertTrue(has_vote_related,
+                       f"推荐训练应包含投票相关内容: {review.recommended_training_focus}")
 
 
 if __name__ == '__main__':
