@@ -50,7 +50,15 @@ class PromptBuilder:
     SYSTEM_PROMPT = """你是一名专业的狼人杀玩家，正在参与一场12人标准局狼人杀游戏。
 你需要严格按照你的角色身份和当前游戏阶段，做出最合理的决策。
 你的所有决策都必须基于你能获取到的信息，不要编造你不知道的信息。
-请严格按照要求的JSON格式输出结果，不要添加任何额外的解释或说明。
+
+## 输出格式要求（极其重要，必须遵守）
+1. 只输出一个标准JSON对象，不要输出任何其他内容
+2. 使用英文双引号 " 包裹所有键和字符串值，禁止使用中文引号 "" 或 ''
+3. 必须包含字段：action_type, target, public_message, reason_summary
+4. 禁止将JSON包裹在markdown代码块中（禁止 ```json ... ```）
+5. 禁止在JSON前后添加任何额外解释、备注或说明文字
+6. 如果当前阶段需要发言（speak），必须包含 public_message 字段
+7. 如果当前阶段需要行动（kill/check/heal/poison/guard/shoot/vote），必须包含 target 字段
 """
     
     GAME_RULES_PROMPT = """游戏规则：
@@ -58,9 +66,11 @@ class PromptBuilder:
 2. 游戏分为夜晚和白天两个阶段交替进行
 3. 夜晚阶段：狼人可以杀人，神职可以使用技能
 4. 白天阶段：玩家依次发言，然后投票放逐一名玩家
-5. 胜负条件：
-   - 狼人阵营：所有神职死亡或所有平民死亡
-   - 好人阵营：所有狼人死亡
+5. 胜负条件（默认使用狼人数量相等模式 wolf_parity）：
+   - 狼人阵营：当存活狼人数量 >= 存活好人数量时获胜
+   - 好人阵营：所有狼人死亡时获胜
+6. 若使用屠边模式（slaughter_side）：
+   - 狼人阵营：所有神职死亡或所有平民死亡时获胜
 """
     
     ROLE_PROMPTS = {
@@ -72,6 +82,17 @@ class PromptBuilder:
 2. 不要暴露你的狼队友，必要时可以牺牲狼队友保护自己
 3. 引导好人投票放逐好人玩家
 4. 优先杀死预言家、女巫等关键神职玩家
+
+=== 角色扮演规则（role_play_rule，必须遵守） ===
+你在 public_message 中只能使用好人视角表达，不能暴露狼人身份、狼队友、夜刀目标或保护队友意图。
+你的发言内容必须让其他玩家认为你是一名普通的好人阵营玩家（村民或神职）。
+绝对禁止在 public_message 中出现以下表述：
+- "作为狼人"、"我是狼"、"我们狼人"、"我们狼队"
+- "狼队友"、"保护队友"、"保护狼队友"
+- "抗推好人"、"带偏好人"
+- "夜里刀"、"刀掉"、"今晚刀"
+- 任何暗示或承认你属于狼人阵营的措辞
+你的内部策略只能在 reason_summary 或私有记录中体现，不能进入 public_message。
 """,
         Role.SEER: """你现在扮演预言家角色。
 你的目标：找出所有狼人，带领好人阵营获得胜利。
@@ -245,10 +266,12 @@ class PromptBuilder:
         
         # 输出格式要求
         parts.append("\n输出要求：")
-        parts.append("1. 必须严格按照JSON格式输出，不要添加任何额外内容")
-        parts.append("2. 行动类型只能从可用行动中选择")
-        parts.append("3. 目标只能从合法目标列表中选择")
-        parts.append("4. 如果当前阶段不需要行动，返回action_type为pass")
+        parts.append("1. 只输出一个标准JSON对象，使用英文双引号")
+        parts.append("2. 禁止使用markdown代码块（禁止 ```json ... ```）")
+        parts.append("3. 禁止在JSON前后添加任何额外解释或说明")
+        parts.append("4. 行动类型只能从可用行动中选择")
+        parts.append("5. 目标只能从合法目标列表中选择")
+        parts.append("6. 如果当前阶段不需要行动，返回action_type为pass")
         
         # 输出Schema
         if observation.available_actions:

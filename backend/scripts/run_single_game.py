@@ -4,7 +4,7 @@ import json
 import uuid
 import time
 import random
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from unittest.mock import patch
 import sys
 import os
@@ -22,6 +22,9 @@ from src.communication.message_bus import MessageBus
 from src.game.models import ActionType, Observation
 from src.game.role_manager import Role, Team
 from src.game.phase_manager import GamePhase
+from src.agents.harness import AgentHarness
+from src.agents.harness.agent_identity import AgentIdentityManager, GameSeatAssignment, DEFAULT_AGENT_POOL
+from src.agents.player_agent import PlayerAgent
 
 
 class SmartFakeLLMClient:
@@ -31,35 +34,33 @@ class SmartFakeLLMClient:
             random.seed(seed)
         self.call_count = 0
         self.last_observation: Optional[Observation] = None
-    
+
     def set_observation(self, observation: Observation):
         self.last_observation = observation
-    
+
     def chat(self, messages, **kwargs):
         self.call_count += 1
-        
+
         if not self.last_observation:
             return json.dumps({
                 "action_type": "pass",
                 "reason_summary": "no action needed"
             }, ensure_ascii=False)
-        
+
         obs = self.last_observation
-        
-        available_str = str([a.value for a in obs.available_actions])
-        
+
         action_type = obs.available_actions[0]
-        
+
         result = {"action_type": action_type.value, "reason_summary": "auto generated fake LLM action"}
-        
+
         if action_type in [ActionType.KILL, ActionType.CHECK, ActionType.HEAL, ActionType.POISON, ActionType.GUARD, ActionType.SHOOT, ActionType.VOTE]:
             if obs.legal_targets:
                 target = random.choice(obs.legal_targets)
                 result["target"] = target
-        
+
         if action_type == ActionType.SPEAK:
             result["public_message"] = "我是好人，目前还没有太多信息，先听听其他人的发言。"
-        
+
         return json.dumps(result, ensure_ascii=False)
 
 
@@ -73,7 +74,7 @@ def run_single_game(
     """运行单局游戏"""
     game_id = str(uuid.uuid4())[:8]
     print(f"开始游戏，Game ID: {game_id}")
-    
+
     # 初始化组件
     logger = GameLogger(log_dir=log_dir, log_full_prompt=False)
     message_bus = MessageBus()
@@ -83,18 +84,46 @@ def run_single_game(
         use_unified_player_agent=True,
         use_legacy_agent=use_legacy_agent
     )
-    
+
+    # 初始化AgentHarness
+    harness = AgentHarness(
+        log_dir=log_dir,
+        witch_can_see_kill_target=True,
+        llm_client=None,
+        logger=logger,
+    )
+    if use_real_llm:
+        from src.agents.llm_integration import llm_client as real_llm
+        harness.llm_client = real_llm
+
     # 初始化12人局
     player_ids = [f"player_{i}" for i in range(1, 13)]
     engine.initialize_game(player_ids, game_id)
-    
+
+    # 创建座位分配并设置到harness
+    identity_mgr = AgentIdentityManager()
+    seat_assignment = identity_mgr.create_seat_assignment(game_id, player_ids, DEFAULT_AGENT_POOL)
+    harness.set_seat_assignment(seat_assignment)
+    agent_assignments = seat_assignment.seat_map
+
+    # 替换PlayerAgent为harness版本
+    for pid in player_ids:
+        role = engine.state.players[pid].role
+        engine.player_agents[pid] = PlayerAgent(
+            player_id=pid,
+            role=role,
+            logger=logger,
+            use_legacy_agent=use_legacy_agent,
+            harness=harness,
+        )
+
     # 替换LLM客户端
     fake_llm = SmartFakeLLMClient(seed=seed)
     llm_patch = None
     if not use_real_llm:
         llm_patch = patch('src.agents.player_agent.llm_client', fake_llm)
         llm_patch.start()
-    
+
     start_time = time.time()
     winner = None
     total_days = 0
@@ -102,24 +131,24 @@ def run_single_game(
     fallback_count = 0
     invalid_action_count = 0
     llm_error_count = 0
-    
+
     try:
         for day in range(1, max_days + 1):
             total_days = day
             print(f"\n=== 第 {day} 天 ===")
-            
+
             # 夜晚阶段
             print("进入夜晚阶段...")
             engine.phase_manager.current_phase = GamePhase.NIGHT
             engine.round_number = day
-            
+
             # 处理夜间行动
             alive_players = engine.get_alive_player_ids()
             for player_id in alive_players:
                 player = engine.state.players[player_id]
                 if not player.alive:
                     continue
-                
+
                 # 生成Observation
                 obs = engine.information_filter.build_observation(
                     game_id=game_id,
@@ -130,55 +159,59 @@ def run_single_game(
                     public_history=engine.get_public_history()
                 )
                 fake_llm.set_observation(obs)
-                
+
                 # 只处理有夜间技能的角色
                 if player.role in [Role.WEREWOLF, Role.SEER, Role.WITCH, Role.GUARD]:
                     print(f"\n🎯 {player_id} ({player.role.value}) 正在行动...")
-                    action = engine.player_agents[player_id].act(obs)
+                    action = engine.player_agents[player_id].act(
+                        obs, game_state=engine.state,
+                        public_history=engine.get_public_history()
+                    )
                     total_actions += 1
-                    
+
                     # 打印行动详情
                     print(f"   🔸 行动类型: {action.action_type.value}")
                     if action.target:
                         print(f"   🎯 目标: {action.target}")
                     if action.reason_summary:
                         print(f"   💭 推理: {action.reason_summary}")
-                    
+
                     if action.is_fallback:
                         fallback_count += 1
                         print(f"   ⚠️  使用了Fallback")
                     if not action.parsed_success:
                         invalid_action_count += 1
                         print(f"   ⚠️  行动解析失败")
-                    
+
                     success = engine.apply_action(action)
                     if not success:
                         invalid_action_count += 1
                         print(f"   ❌ 行动应用失败")
                     else:
                         print(f"   ✅ 行动应用成功")
-            
+
             # 结算夜晚
             eliminated = engine.process_night_actions()
             print(f"夜晚结束，出局玩家: {eliminated}")
-            
+
             # 检查游戏结束
-            winner = engine.check_game_end()
+            game_result = engine.check_game_end_detailed()
+            winner = game_result.get('winner')
             if winner:
                 print(f"游戏结束！{winner.value} 获胜")
                 break
-            
+
             # 白天阶段
             print("进入白天阶段...")
             engine.phase_manager.current_phase = GamePhase.DAY
-            
+
             # 发言阶段
             print("\n📢 进入发言阶段...")
             engine.phase_manager.current_phase = GamePhase.SPEECH
             for player_id in engine.get_alive_player_ids():
                 player = engine.state.players[player_id]
                 print(f"\n🎤 {player_id} ({player.role.value}) 正在发言...")
-                
+
                 obs = engine.information_filter.build_observation(
                     game_id=game_id,
                     true_state=engine.state,
@@ -188,33 +221,36 @@ def run_single_game(
                     public_history=engine.get_public_history()
                 )
                 fake_llm.set_observation(obs)
-                
-                action = engine.player_agents[player_id].act(obs)
+
+                action = engine.player_agents[player_id].act(
+                    obs, game_state=engine.state,
+                    public_history=engine.get_public_history()
+                )
                 total_actions += 1
-                
+
                 if action.reason_summary:
                     print(f"   💭 推理: {action.reason_summary}")
-                
+
                 if action.is_fallback:
                     fallback_count += 1
                     print(f"   ⚠️  使用了Fallback")
                 if not action.parsed_success:
                     invalid_action_count += 1
                     print(f"   ⚠️  行动解析失败")
-                
+
                 success = engine.apply_action(action)
                 if success and action.public_message:
                     print(f"   📢 发言内容: {action.public_message}")
-            
+
             # 投票阶段
             print("\n🗳️  进入投票阶段...")
             engine.phase_manager.current_phase = GamePhase.VOTE
             engine.clear_votes()
-            
+
             for player_id in engine.get_alive_player_ids():
                 player = engine.state.players[player_id]
                 print(f"\n📋 {player_id} ({player.role.value}) 正在投票...")
-                
+
                 obs = engine.information_filter.build_observation(
                     game_id=game_id,
                     true_state=engine.state,
@@ -224,34 +260,37 @@ def run_single_game(
                     public_history=engine.get_public_history()
                 )
                 fake_llm.set_observation(obs)
-                
-                action = engine.player_agents[player_id].act(obs)
+
+                action = engine.player_agents[player_id].act(
+                    obs, game_state=engine.state,
+                    public_history=engine.get_public_history()
+                )
                 total_actions += 1
-                
+
                 print(f"   🔸 行动类型: {action.action_type.value}")
                 if action.target:
                     print(f"   🎯 投票目标: {action.target}")
                 if action.reason_summary:
                     print(f"   💭 推理: {action.reason_summary}")
-                
+
                 if action.is_fallback:
                     fallback_count += 1
                     print(f"   ⚠️  使用了Fallback")
                 if not action.parsed_success:
                     invalid_action_count += 1
                     print(f"   ⚠️  行动解析失败")
-                
+
                 success = engine.apply_action(action)
                 if not success:
                     invalid_action_count += 1
                     print(f"   ❌ 投票失败")
                 else:
                     print(f"   ✅ 投票成功")
-            
+
             # 结算投票
             eliminated = engine.process_vote()
             print(f"投票结束，出局玩家: {eliminated}")
-            
+
             if eliminated:
                 # 处理猎人开枪
                 eliminated_player = engine.state.players[eliminated]
@@ -267,62 +306,119 @@ def run_single_game(
                         public_history=engine.get_public_history()
                     )
                     fake_llm.set_observation(obs)
-                    
-                    action = engine.player_agents[eliminated].act(obs)
+
+                    action = engine.player_agents[eliminated].act(
+                        obs, game_state=engine.state,
+                        public_history=engine.get_public_history()
+                    )
                     total_actions += 1
-                    
+
                     if action.action_type == ActionType.SHOOT and action.target:
                         engine.process_hunter_shoot(eliminated, action.target)
                         print(f"猎人开枪带走了: {action.target}")
-            
+
             # 检查游戏结束
-            winner = engine.check_game_end()
+            game_result = engine.check_game_end_detailed()
+            winner = game_result.get('winner')
             if winner:
                 print(f"游戏结束！{winner.value} 获胜")
                 break
-        
+
         if not winner:
             print(f"游戏超过最大天数{max_days}，强制结束")
-    
+
     except Exception as e:
         print(f"游戏运行出错: {e}")
         import traceback
         traceback.print_exc()
         llm_error_count += 1
-    
+
     finally:
         if llm_patch:
             llm_patch.stop()
-    
+
     # 计算统计信息
     duration_ms = int((time.time() - start_time) * 1000)
-    winner_value = winner.value if winner else "draw"
-    
+
+    # 获取详细胜负信息
+    game_result = engine.check_game_end_detailed()
+    winner_value = game_result.get('winner')
+    winner_value = winner_value.value if winner_value else "draw"
+    win_reason = game_result.get('win_reason', 'unknown')
+    win_condition_mode = game_result.get('win_condition_mode', 'unknown')
+    alive_roles = game_result.get('alive_roles', {})
+    dead_roles = game_result.get('dead_roles', {})
+
+    # 获取token统计
+    fallback_rate = round(fallback_count / total_actions, 4) if total_actions > 0 else 0
+    from src.agents.llm_integration import llm_client
+    stats = llm_client.get_statistics()
+
+    # 生成AgentHarness复盘和patch建议
+    decision_trace_count = len(harness.reflection_engine.traces) if harness else 0
+    if harness:
+        try:
+            review_path, patch_path = harness.save_review_and_patches(
+                game_id, winner_value,
+                summary={"winner": winner_value, "win_reason": win_reason},
+            )
+        except Exception as e:
+            print(f"生成review/patch失败: {e}")
+            review_path = ""
+            patch_path = ""
+    else:
+        review_path = ""
+        patch_path = ""
+
     # 保存游戏总结
     summary = {
         "game_id": game_id,
         "winner": winner_value,
+        "win_reason": win_reason,
+        "win_condition_mode": win_condition_mode,
+        "alive_roles": alive_roles,
+        "dead_roles": dead_roles,
         "total_days": total_days,
         "total_actions": total_actions,
         "fallback_count": fallback_count,
         "invalid_action_count": invalid_action_count,
         "llm_error_count": llm_error_count,
+        "fallback_rate": fallback_rate,
+        "total_tokens": stats.get('total_tokens', 0),
+        "average_latency_ms": stats.get('average_latency_ms', 0),
         "duration_ms": duration_ms,
         "use_legacy_agent": use_legacy_agent,
         "use_real_llm": use_real_llm,
         "seed": seed,
-        "log_path": f"{log_dir}/{game_id}.json"
+        "log_path": f"{log_dir}/{game_id}.json",
+        "decision_trace_count": decision_trace_count,
+        "agent_assignments": agent_assignments,
+        "agent_review_path": review_path,
+        "patch_suggestions_path": patch_path,
     }
-    
+
     # 写入总结文件
     summary_path = f"{log_dir}/{game_id}_summary.json"
     with open(summary_path, 'w') as f:
         json.dump(summary, f, indent=2, ensure_ascii=False)
-    
+
+    # 记录游戏结束日志（含详细胜负信息）
+    logger.log_game_end(
+        game_id=game_id,
+        winner=winner_value,
+        reason=win_reason,
+        win_condition_mode=win_condition_mode,
+        alive_roles=alive_roles,
+        dead_roles=dead_roles,
+        alive_players=engine.get_alive_player_ids(),
+        dead_players=[pid for pid in engine.state.players if not engine.state.players[pid].alive],
+        total_tokens=stats.get('total_tokens', 0),
+        average_latency_ms=stats.get('average_latency_ms', 0),
+        fallback_rate=fallback_rate
+    )
+
     # 如果使用了真实 LLM，保存 LLM 调用日志
     if use_real_llm:
-        from src.agents.llm_integration import llm_client
-        
         # 保存完整版本（包含输入输出）
         full_llm_log_path = f"{log_dir}/{game_id}_llm_full.json"
         with open(full_llm_log_path, 'w') as f:
@@ -333,7 +429,7 @@ def run_single_game(
                 'total_tokens': llm_client.total_tokens,
                 'calls': llm_client.llm_call_history
             }, f, indent=2, ensure_ascii=False)
-        
+
         # 保存只包含输出的版本
         output_only_log_path = f"{log_dir}/{game_id}_llm_output.json"
         output_only_calls = []
@@ -347,7 +443,7 @@ def run_single_game(
                 'total_tokens': call['total_tokens'],
                 'latency_ms': call['latency_ms']
             })
-        
+
         with open(output_only_log_path, 'w') as f:
             json.dump({
                 'game_id': game_id,
@@ -356,9 +452,8 @@ def run_single_game(
                 'total_tokens': llm_client.total_tokens,
                 'calls': output_only_calls
             }, f, indent=2, ensure_ascii=False)
-    
-    # 获取 token 统计
-    from src.agents.llm_integration import llm_client
+
+    # 输出统计
     print(f"\n{'='*80}")
     print(f"🎮 游戏结束！")
     print(f"{'='*80}")
@@ -368,27 +463,36 @@ def run_single_game(
     if use_real_llm:
         print(f"   🧠 LLM完整日志: {log_dir}/{game_id}_llm_full.json")
         print(f"   🧠 LLM输出日志: {log_dir}/{game_id}_llm_output.json")
+    if review_path:
+        print(f"   📋 Agent复盘: {review_path}")
+    if patch_path:
+        print(f"   💡 Patch建议: {patch_path}")
     print(f"🏆 获胜方: {winner_value}")
+    print(f"📝 获胜原因: {win_reason}")
+    print(f"⚙️  胜利条件模式: {win_condition_mode}")
+    print(f"👥 存活角色: {alive_roles}")
+    print(f"💀 死亡角色: {dead_roles}")
     print(f"📅 总天数: {total_days}")
     print(f"🎯 总行动数: {total_actions}")
-    print(f"⚠️  Fallback次数: {fallback_count}")
+    print(f"⚠️  Fallback次数: {fallback_count} (比率: {fallback_rate:.2%})")
     print(f"❌ 非法行动次数: {invalid_action_count}")
+    print(f"📊 决策轨迹数: {decision_trace_count}")
     print(f"⏱️  耗时: {duration_ms}ms")
-    
+
     if use_real_llm:
         print(f"\n💰 Token 使用统计:")
         print(f"   📥 输入 Token: {llm_client.total_prompt_tokens}")
         print(f"   📤 输出 Token: {llm_client.total_completion_tokens}")
         print(f"   📊 总 Token: {llm_client.total_tokens}")
-        
+
         # 估算费用 (DeepSeek V4 Flash 价格: 约 ¥0.0003/1K 输入, ¥0.0006/1K 输出)
         input_cost = llm_client.total_prompt_tokens * 0.0003 / 1000
         output_cost = llm_client.total_completion_tokens * 0.0006 / 1000
         total_cost = input_cost + output_cost
         print(f"   💸 估算费用: ¥{total_cost:.4f}")
-    
+
     print(f"{'='*80}\n")
-    
+
     return summary
 
 
@@ -399,9 +503,9 @@ if __name__ == "__main__":
     parser.add_argument("--max-days", type=int, default=10, help="最大天数")
     parser.add_argument("--seed", type=int, default=None, help="随机种子")
     parser.add_argument("--log-dir", type=str, default="logs", help="日志目录")
-    
+
     args = parser.parse_args()
-    
+
     run_single_game(
         use_legacy_agent=args.use_legacy_agent,
         use_real_llm=args.use_real_llm,

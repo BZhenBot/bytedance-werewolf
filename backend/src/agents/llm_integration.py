@@ -16,20 +16,19 @@ class LLMClient:
         'default': {'input': 0.0003, 'output': 0.0006}
     }
     
-    # 场景化max_tokens配置
-    # 设置为393216表示完全不限制，让API自由输出，避免截断
+    # 场景化max_tokens配置：使用最大值，不限制LLM输出
     MAX_TOKENS_CONFIG = {
-        'speak': 393216,         # 发言场景：完全不限制
-        'vote': 393216,          # 投票场景：完全不限制
-        'kill': 393216,          # 狼人刀杀：完全不限制
-        'check': 393216,         # 预言家查验：完全不限制
-        'guard': 393216,         # 守卫守护：完全不限制
-        'heal': 393216,          # 女巫救人：完全不限制
-        'poison': 393216,        # 女巫毒人：完全不限制
-        'pass': 393216,          # 跳过行动：完全不限制
-        'shoot': 393216,         # 猎人开枪：完全不限制
-        'repair_json': 393216,   # JSON修复重试场景：完全不限制
-        'default': 393216       # 默认场景：完全不限制
+        'speak': 393216,         # 发言场景
+        'vote': 393216,          # 投票场景
+        'kill': 393216,          # 狼人刀杀
+        'check': 393216,         # 预言家查验
+        'guard': 393216,         # 守卫守护
+        'heal': 393216,          # 女巫救人
+        'poison': 393216,        # 女巫毒人
+        'pass': 393216,          # 跳过行动
+        'shoot': 393216,         # 猎人开枪
+        'repair_json': 393216,   # JSON修复重试
+        'default': 393216        # 默认场景
     }
 
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None, model: Optional[str] = None):

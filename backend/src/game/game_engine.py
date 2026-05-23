@@ -261,7 +261,7 @@ class GameEngine:
         if len(top_candidates) == 1:
             # 有明确的多数票
             final_target = top_candidates[0]
-            resolution_rule = 'majority'
+            resolution_rule = 'majority_vote'
         else:
             # 平票情况
             if self.state.wolf_leader and self.state.wolf_leader in wolf_votes:
@@ -289,11 +289,12 @@ class GameEngine:
             tie_break = '选择ID最小的目标'
         elif resolution_rule == 'wolf_leader':
             tie_break = f'狼队领袖 {self.state.wolf_leader} 裁决'
-        
+
         self.logger.log_night_kill_resolution(
             game_id=self.game_id,
             day=self.round_number,
             wolf_votes=wolf_votes,
+            vote_counts=vote_counts,
             resolution_rule=resolution_rule,
             final_target=final_target,
             tie_break=tie_break
@@ -357,7 +358,13 @@ class GameEngine:
         
         # 检查被投票出局的是否是猎人，如果是且有开枪能力，触发猎人开枪事件
         if self.state.players[eliminated].role == Role.HUNTER and self.state.hunter_has_shoot:
-            self.logger.log_hunter_shoot_triggered(self.game_id, eliminated, '被投票出局')
+            legal_targets = self.get_hunter_legal_targets(eliminated)
+            self.logger.log_hunter_shoot_triggered(
+                self.game_id, eliminated, 'vote',
+                has_shoot_ability=True,
+                legal_targets=legal_targets,
+                available_actions=['shoot', 'pass']
+            )
         
         return eliminated
 

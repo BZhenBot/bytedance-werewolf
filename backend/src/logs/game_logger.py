@@ -71,11 +71,12 @@ class GameLogger:
                            alive_roles, dead_roles, alive_players, dead_players,
                            total_tokens, average_latency_ms, fallback_rate)
     
-    def export_summary(self, game_id: str, winner: str, reason: str, 
-                       win_condition_mode: str = None, alive_roles: Dict[str, int] = None, 
+    def export_summary(self, game_id: str, winner: str, reason: str,
+                       win_condition_mode: str = None, alive_roles: Dict[str, int] = None,
                        dead_roles: Dict[str, int] = None,
                        alive_players: List[str] = None, dead_players: List[str] = None,
-                       total_tokens: int = 0, average_latency_ms: float = 0, fallback_rate: float = 0) -> str:
+                       total_tokens: int = 0, average_latency_ms: float = 0, fallback_rate: float = 0,
+                       agent_assignments: Dict[str, str] = None) -> str:
         """
         导出游戏结束摘要文件
         :param game_id: 游戏ID
@@ -104,7 +105,8 @@ class GameLogger:
             'total_tokens': total_tokens,
             'average_latency_ms': average_latency_ms,
             'fallback_rate': fallback_rate,
-            'total_log_count': len(self.logs.get(game_id, []))
+            'total_log_count': len(self.logs.get(game_id, [])),
+            'agent_assignments': agent_assignments or {},
         }
         
         output_path = os.path.join(self.log_dir, f"{game_id}_summary.json")
@@ -239,22 +241,19 @@ class GameLogger:
         )
         self._log(game_id, entry)
     
-    def log_night_kill_resolution(self, game_id: str, day: int, wolf_votes: Dict[str, str], 
-                                   resolution_rule: str, final_target: str, tie_break: Optional[str] = None) -> None:
+    def log_night_kill_resolution(self, game_id: str, day: int, wolf_votes: Dict[str, str],
+                                   vote_counts: Dict[str, int] = None,
+                                   resolution_rule: str = None, final_target: str = None,
+                                   tie_break: Optional[str] = None) -> None:
         """
         记录狼人夜刀结算事件
-        :param game_id: 游戏ID
-        :param day: 当前天数
-        :param wolf_votes: 狼人投票详情 {wolf_id: target_id}
-        :param resolution_rule: 决议规则 (majority_vote/wolf_leader/tie_breaker_min_id)
-        :param final_target: 最终目标
-        :param tie_break: 平局打破方式（可选）
         """
         entry = self._create_log_entry(
             'night_kill_resolution',
             game_id=game_id,
             day=day,
             wolf_votes=wolf_votes,
+            vote_counts=vote_counts or {},
             resolution_rule=resolution_rule,
             final_target=final_target,
             tie_break=tie_break
@@ -288,18 +287,21 @@ class GameLogger:
         )
         self._log(game_id, entry)
     
-    def log_hunter_shoot_triggered(self, game_id: str, player_id: str, reason: str) -> None:
+    def log_hunter_shoot_triggered(self, game_id: str, hunter: str, death_reason: str,
+                                     has_shoot_ability: bool = True,
+                                     legal_targets: List[str] = None,
+                                     available_actions: List[str] = None) -> None:
         """
         记录猎人开枪触发事件
-        :param game_id: 游戏ID
-        :param player_id: 猎人玩家ID
-        :param reason: 触发原因（被投票出局/被狼人刀杀）
         """
         entry = self._create_log_entry(
             'hunter_shoot_triggered',
             game_id=game_id,
-            player_id=player_id,
-            reason=reason
+            hunter=hunter,
+            death_reason=death_reason,
+            has_shoot_ability=has_shoot_ability,
+            legal_targets=legal_targets or [],
+            available_actions=available_actions or ['shoot', 'pass']
         )
         self._log(game_id, entry)
     

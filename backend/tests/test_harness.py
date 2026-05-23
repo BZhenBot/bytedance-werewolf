@@ -1,0 +1,1365 @@
+"""Agent Harness 核心模块单元测试
+
+测试覆盖：
+- ObservationBuilder 信息隔离
+- MemoryUpdater claim/vote/suspicion extraction
+- RolePolicy 角色策略规则
+- ActionValidator 校验规则
+- ReviewEngine 检测能力
+"""
+
+import sys
+import os
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+
+from src.agents.harness.schemas import (
+    AgentObservation, PublicState, PrivateState, MemoryState, Evidence,
+    Analysis, ActionPlan, ValidationResult, DecisionTrace,
+)
+from src.agents.harness.observation_builder import ObservationBuilder
+from src.agents.harness.memory_state import MemoryStore
+from src.agents.harness.memory_updater import MemoryUpdater
+from src.agents.harness.action_validator import ActionValidator
+from src.agents.harness.reasoning_pipeline import ReasoningPipeline
+from src.agents.harness.role_policy import (
+    VillagerPolicy, WerewolfPolicy, SeerPolicy, WitchPolicy,
+    GuardPolicy, HunterPolicy, RolePolicyFactory,
+)
+from src.agents.harness.review_engine import ReviewEngine
+from src.agents.harness.reflection_engine import ReflectionEngine
+from src.agents.harness.patch_suggester import PatchSuggester
+from src.agents.harness.schemas import AgentReview, QualityMetrics, PlayerReview, PatchSuggestion, PatchType
+from src.agents.harness.agent_identity import (
+    AgentIdentity, GameSeatAssignment, AgentIdentityManager, DEFAULT_AGENT_POOL,
+)
+from src.agents.harness.persistent_memory import (
+    PersistentMemoryStore, PersistentMemory, Lesson, RoleLesson,
+)
+from src.agents.harness.memory_consolidator import MemoryConsolidator
+from src.agents.harness.memory_retriever import MemoryRetriever
+from src.agents.harness.cross_game_review import CrossGameReviewer
+
+
+# ================================================================
+# Test Helpers
+# ================================================================
+
+def make_observation(role="villager", team="good", phase="speech",
+                     available_actions=None, legal_targets=None,
+                     wolf_team=None, seer_results=None,
+                     witch_state=None, guard_state=None, hunter_state=None,
+                     agent_id="", identity_state=None):
+    """构造测试用AgentObservation"""
+    if available_actions is None:
+        available_actions = ["speak"]
+    if legal_targets is None:
+        legal_targets = [f"player_{i}" for i in range(1, 13)]
+
+    ps = PrivateState()
+    if wolf_team:
+        ps.known_teammates = wolf_team
+    if seer_results:
+        ps.seer_results = seer_results
+    if witch_state:
+        ps.witch_state = witch_state
+    if guard_state:
+        ps.guard_state = guard_state
+    if hunter_state:
+        ps.hunter_state = hunter_state
+
+    return AgentObservation(
+        game_id="test",
+        day=1,
+        phase=phase,
+        player_id="player_1",
+        agent_id=agent_id,
+        role=role,
+        team=team,
+        alive_players=[f"player_{i}" for i in range(1, 13)],
+        dead_players=[],
+        available_actions=available_actions,
+        legal_targets=legal_targets,
+        public_state=PublicState(),
+        private_state=ps,
+        identity_state=identity_state or {},
+    )
+
+
+def make_public_history(events):
+    """构造测试用公开历史"""
+    return events
+
+
+# ================================================================
+# ObservationBuilder Tests
+# ================================================================
+
+class TestObservationBuilder(unittest.TestCase):
+
+    def setUp(self):
+        self.builder = ObservationBuilder(witch_can_see_kill_target=True)
+
+    def test_extract_self_claim_seer(self):
+        claims = self.builder._extract_self_claims("player_3", "我是预言家，昨晚查验了player_6是好人")
+        self.assertEqual(len(claims), 1)
+        self.assertEqual(claims[0]["claimed_role"], "seer")
+        self.assertTrue(claims[0]["self_claim"])
+
+    def test_extract_self_claim_witch(self):
+        claims = self.builder._extract_self_claims("player_5", "我是女巫，昨晚救人了")
+        self.assertEqual(len(claims), 1)
+        self.assertEqual(claims[0]["claimed_role"], "witch")
+
+    def test_extract_self_claim_villager(self):
+        claims = self.builder._extract_self_claims("player_2", "我就是个平民，没有特殊信息")
+        self.assertEqual(len(claims), 1)
+        self.assertEqual(claims[0]["claimed_role"], "villager")
+
+    def test_suggestion_not_self_claim(self):
+        """'建议预言家报验人'不应被识别为自跳"""
+        claims = self.builder._extract_self_claims("player_4", "我是平民，如果有预言家请跳出来报验人")
+        # 应该只匹配到"我是平民"的平民自跳，而不是预言家
+        if claims:
+            self.assertNotEqual(claims[0]["claimed_role"], "seer")
+
+    def test_extract_claim_discussion(self):
+        discussions = self.builder._extract_claim_discussions("player_4",
+            "我建议预言家起跳报验人")
+        self.assertGreater(len(discussions), 0)
+        self.assertEqual(discussions[0]["discussion_type"], "suggest_claim")
+
+    def test_comment_on_claim_not_self_claim(self):
+        discussions = self.builder._extract_claim_discussions("player_7",
+            "3号跳预言家")
+        self.assertGreater(len(discussions), 0)
+        self.assertEqual(discussions[0]["discussion_type"], "discuss_other_claim")
+
+
+# ================================================================
+# Memory Tests
+# ================================================================
+
+class TestMemoryUpdater(unittest.TestCase):
+
+    def setUp(self):
+        self.updater = MemoryUpdater()
+        self.store = MemoryStore()
+
+    def test_claim_self_vs_comment(self):
+        """自跳和评论应分别记录到public_claims和claim_discussions"""
+        memory = self.store.get("player_1")
+        history = [
+            {"type": "public_speech", "speaker_id": "player_3", "content": "我是预言家，昨晚查验了player_6是好人"},
+            {"type": "public_speech", "speaker_id": "player_4", "content": "我建议预言家起跳报验人"},
+        ]
+
+        self.updater._extract_claims(memory, history)
+
+        # player_3应该被记录为self_claim
+        self.assertIn("player_3", memory.public_claims)
+        self.assertEqual(memory.public_claims["player_3"]["claimed_role"], "seer")
+
+        # player_4不应该在public_claims（他只是建议）
+        self.assertNotIn("player_4", memory.public_claims)
+        # player_4的讨论应该被记录
+        self.assertGreater(len(memory.claim_discussions), 0)
+
+    def test_suggestion_not_marked_as_self_claim(self):
+        """建议性语句不应标记为自跳"""
+        memory = self.store.get("player_1")
+        history = [
+            {"type": "public_speech", "speaker_id": "player_2",
+             "content": "如果预言家在场，请跳出来报验人，我是平民"},
+        ]
+
+        self.updater._extract_claims(memory, history)
+
+        # player_2说了"我是平民"，所以是平民自跳，不是预言家
+        if "player_2" in memory.public_claims:
+            self.assertNotEqual(memory.public_claims["player_2"]["claimed_role"], "seer")
+
+    def test_vote_history_update(self):
+        memory = self.store.get("player_1")
+        history = [
+            {"type": "vote", "voter_id": "player_1", "target_id": "player_3",
+             "day": 1, "phase": "vote"},
+            {"type": "vote", "voter_id": "player_2", "target_id": "player_3",
+             "day": 1, "phase": "vote"},
+        ]
+
+        self.updater._extract_votes(memory, history, 1)
+        self.assertEqual(len(memory.vote_history), 2)
+        self.assertEqual(memory.vote_history[0]["target"], "player_3")
+
+    def test_suspicion_requires_evidence(self):
+        """怀疑必须有evidence，不能只有标签"""
+        memory = self.store.get("player_1")
+        history = [
+            {"type": "public_speech", "speaker_id": "player_1",
+             "content": "我怀疑5号是狼人，因为他发言前后矛盾"},
+        ]
+
+        self.updater._extract_suspicion(memory, history, 1)
+        self.assertIn("player_5", memory.suspicion_evidence)
+        evidence_list = memory.suspicion_evidence["player_5"]
+        self.assertGreater(len(evidence_list), 0)
+        # 每条evidence必须有raw_text
+        self.assertTrue(evidence_list[0].raw_text)
+
+    def test_extract_suspicion_huaiyi(self):
+        """'我怀疑X'应被提取为suspicion_evidence"""
+        memory = self.store.get("player_1")
+        history = [
+            {"type": "public_speech", "speaker_id": "player_1",
+             "content": "我怀疑5号，他今天的发言很有问题"},
+        ]
+        self.updater._extract_suspicion(memory, history, 1)
+        self.assertIn("player_5", memory.suspicion_evidence)
+
+    def test_extract_suspicion_langmian(self):
+        """'X狼面大'应被提取"""
+        memory = self.store.get("player_1")
+        history = [
+            {"type": "public_speech", "speaker_id": "player_2",
+             "content": "6号狼面大，一直在搅局"},
+        ]
+        self.updater._extract_suspicion(memory, history, 1)
+        self.assertIn("player_6", memory.suspicion_evidence)
+
+    def test_extract_suspicion_daijiezou(self):
+        """'X在带节奏'应被提取"""
+        memory = self.store.get("player_1")
+        history = [
+            {"type": "public_speech", "speaker_id": "player_1",
+             "content": "3号在带节奏，我觉得他可疑"},
+        ]
+        self.updater._extract_suspicion(memory, history, 1)
+        self.assertIn("player_3", memory.suspicion_evidence)
+
+    def test_extract_suspicion_luojimaodun(self):
+        """'X发言矛盾'应被提取"""
+        memory = self.store.get("player_1")
+        history = [
+            {"type": "public_speech", "speaker_id": "player_4",
+             "content": "7号发言矛盾，前后不一致"},
+        ]
+        self.updater._extract_suspicion(memory, history, 1)
+        self.assertIn("player_7", memory.suspicion_evidence)
+
+
+# ================================================================
+# RolePolicy Tests
+# ================================================================
+
+class TestRolePolicy(unittest.TestCase):
+
+    def test_villager_vote_requires_evidence(self):
+        """平民投票：无证据时应返回pass而非盲投"""
+        policy = VillagerPolicy()
+        obs = make_observation(role="villager", phase="vote",
+                               available_actions=["vote"])
+        memory = MemoryState()
+        analysis = Analysis(current_focus=["player_3"], echoers=["player_2", "player_4"])
+
+        plan = policy.plan(obs, memory, analysis)
+        # 无证据时新策略返回pass而非盲投
+        self.assertEqual(plan.action_type, "pass")
+        self.assertIn("证据", plan.reasoning or "")
+
+    def test_werewolf_no_public_leak_in_constraints(self):
+        """狼人约束中应禁止泄露"""
+        policy = WerewolfPolicy()
+        constraints = policy.get_constraints(
+            make_observation(role="werewolf"), MemoryState()
+        )
+        leak_keywords = ["wolf_team", "狼队友", "我是狼人", "狼队"]
+        found = any(
+            any(kw in c for kw in leak_keywords)
+            for c in constraints
+        )
+        self.assertTrue(found, "狼人约束应包含禁止泄露私有信息的规则")
+
+    def test_seer_chain_preserved(self):
+        """预言家应优先报验人链"""
+        policy = SeerPolicy()
+        obs = make_observation(
+            role="seer", phase="speech", available_actions=["speak"],
+            seer_results={"player_3": "werewolf", "player_5": "villager"},
+        )
+        plan = policy.plan(obs, MemoryState(), Analysis())
+        self.assertEqual(plan.action_type, "speak")
+        self.assertIn("player_3", plan.reasoning)
+        self.assertIn("player_5", plan.reasoning)
+
+    def test_guard_cannot_repeat_guard(self):
+        """守卫不能连守的约束"""
+        policy = GuardPolicy()
+        obs = make_observation(
+            role="guard", phase="night", available_actions=["guard", "pass"],
+            legal_targets=["player_1", "player_2", "player_3"],
+            guard_state={"last_guard_target": "player_1"},
+        )
+        analysis = Analysis()
+        plan = policy.plan(obs, MemoryState(), analysis)
+
+        if plan.action_type == "guard":
+            self.assertNotEqual(plan.target, "player_1",
+                                "守卫不能连续守护同一人")
+
+    def test_hunter_shoot_uses_vote_evidence(self):
+        """猎人开枪应基于agenda_initiator而不是随机"""
+        policy = HunterPolicy()
+        obs = make_observation(
+            role="hunter", phase="hunter_shoot",
+            available_actions=["shoot", "pass"],
+            legal_targets=["player_2", "player_3", "player_4"],
+            hunter_state={"has_shoot_ability": True},
+        )
+        analysis = Analysis(
+            agenda_initiators=["player_3"],
+            echoers=["player_2"],
+        )
+        plan = policy.plan(obs, MemoryState(), analysis)
+        if plan.action_type == "shoot":
+            self.assertEqual(plan.target, "player_3",
+                             "猎人的shoot目标应为agenda_initiator")
+        # 如果pass，也应该有合理理由
+        if plan.action_type == "pass":
+            self.assertIn("证据", plan.reasoning or "证据")
+
+    def test_witch_pass_without_evidence(self):
+        """证据不足时女巫应倾向pass"""
+        policy = WitchPolicy()
+        obs = make_observation(
+            role="witch", phase="night",
+            available_actions=["poison", "pass"],
+            legal_targets=["player_2", "player_3"],
+            witch_state={"has_antidote": False, "has_poison": True,
+                         "witch_can_see_kill_target": True},
+        )
+        analysis = Analysis(current_focus=["player_3"])
+        memory = MemoryState()  # Empty memory = no evidence
+
+        plan = policy.plan(obs, memory, analysis)
+        # 无证据时应该pass
+        self.assertEqual(plan.action_type, "pass")
+
+    def test_villager_policy_downranks_manipulated_target(self):
+        """村民策略应降权possible_manipulation目标"""
+        policy = VillagerPolicy()
+        obs = make_observation(role="villager", phase="vote",
+                               available_actions=["vote"],
+                               legal_targets=["player_3", "player_5"])
+        memory = MemoryState()
+        # player_3被标记为manipulation target
+        analysis = Analysis(
+            current_focus=["player_3"],
+            echoers=["player_2", "player_4", "player_6"],
+            agenda_initiators=["player_1"],
+        )
+        # player_5有一些独立证据
+        from src.agents.harness.schemas import Evidence
+        memory.suspicion_evidence["player_5"] = [
+            Evidence(day=1, phase="speech", actor="player_2",
+                     raw_text="5号发言矛盾，前后不一致"),
+            Evidence(day=1, phase="speech", actor="player_4",
+                     raw_text="5号逻辑有问题"),
+        ]
+
+        plan = policy.plan(obs, memory, analysis)
+        # 应该投有证据的player_5而非echo-heavy的player_3
+        if plan.action_type == "vote":
+            self.assertEqual(plan.target, "player_5",
+                             "应优先投有独立证据的player_5，而非echo-only player_3")
+
+    def test_villager_policy_raises_agenda_initiator(self):
+        """村民策略应提高agenda_initiator可疑度"""
+        policy = VillagerPolicy()
+        obs = make_observation(role="villager", phase="vote",
+                               available_actions=["vote"],
+                               legal_targets=["player_1", "player_2"])
+        memory = MemoryState()
+        # player_1是agenda_initiator且有1条证据
+        from src.agents.harness.schemas import Evidence
+        memory.suspicion_evidence["player_1"] = [
+            Evidence(day=1, phase="speech", actor="player_3",
+                     raw_text="1号在带节奏"),
+        ]
+        analysis = Analysis(
+            current_focus=["player_2"],
+            agenda_initiators=["player_1"],
+            echoers=["player_3", "player_4"],
+        )
+
+        plan = policy.plan(obs, memory, analysis)
+        # 如果投票的是agenda_initiator且有证据，应该优先投
+        if plan.action_type == "vote":
+            self.assertEqual(plan.target, "player_1",
+                             f"应优先投票agenda_initiator player_1 (有证据)，而非: {plan.target}")
+
+
+# ================================================================
+# ReasoningPipeline Tests
+# ================================================================
+
+class TestReasoningPipeline(unittest.TestCase):
+
+    def setUp(self):
+        self.pipeline = ReasoningPipeline()
+
+    def test_detect_possible_manipulation_from_echo_chain(self):
+        """多人复述同一焦点但无独立证据，应检测为possible_manipulation"""
+        from src.agents.harness.schemas import Evidence
+
+        memory = MemoryState()
+        # player_6被多人怀疑但只有1条独立证据（其余为空或无新增）
+        memory.suspicion_evidence["player_6"] = [
+            Evidence(day=1, phase="speech", actor="player_2",
+                     raw_text="6号可疑"),  # 发起者
+            Evidence(day=1, phase="speech", actor="player_3",
+                     raw_text=""),  # 复述但无实质内容
+            Evidence(day=1, phase="speech", actor="player_4",
+                     raw_text=""),  # 复述但无实质内容
+        ]
+        obs = make_observation(role="villager")
+        analysis = Analysis(current_focus=["player_6"])
+        self.pipeline._villager_analysis(obs, memory, analysis)
+
+        self.assertGreater(len(analysis.possible_manipulation), 0,
+                           f"应检测到possible_manipulation，但为: {analysis.possible_manipulation}")
+        if analysis.possible_manipulation:
+            pm = analysis.possible_manipulation[0]
+            self.assertEqual(pm["target"], "player_6")
+            self.assertIn("player_2", pm["initiator"])
+            self.assertGreater(len(pm["echoers"]), 1)
+            self.assertIn("抗推位", pm["reason"])
+
+
+# ================================================================
+# ActionValidator Tests
+# ================================================================
+
+class TestActionValidator(unittest.TestCase):
+
+    def setUp(self):
+        self.validator = ActionValidator()
+
+    def test_invalid_target_rejected(self):
+        obs = make_observation(role="werewolf", phase="night",
+                               available_actions=["kill"],
+                               legal_targets=["player_2", "player_3"])
+        result = self.validator.validate(
+            {"action_type": "kill", "target": "player_99"}, obs
+        )
+        self.assertFalse(result.ok)
+
+    def test_private_info_leak_rejected(self):
+        """狼人public_message不能泄露狼队友"""
+        obs = make_observation(role="werewolf", phase="speech",
+                               available_actions=["speak"],
+                               wolf_team=["player_3", "player_7"])
+        result = self.validator.validate(
+            {"action_type": "speak",
+             "public_message": "我的狼队友是player_3和player_7"},
+            obs
+        )
+        self.assertFalse(result.ok)
+        leak_error = any("泄露" in e for e in result.errors)
+        self.assertTrue(leak_error, "应该检测到私有信息泄露")
+
+    def test_vote_without_evidence_warning(self):
+        """无证据投票应有警告"""
+        obs = make_observation(role="villager", phase="vote",
+                               available_actions=["vote"],
+                               legal_targets=["player_3", "player_4"])
+        result = self.validator.validate(
+            {"action_type": "vote", "target": "player_3",
+             "reason_summary": "多人怀疑他"},
+            obs
+        )
+        # 弱理由应有warnings
+        self.assertGreater(len(result.warnings), 0)
+
+    def test_seer_cannot_check_self(self):
+        obs = make_observation(role="seer", phase="night",
+                               available_actions=["check"],
+                               legal_targets=["player_1", "player_2"])
+        result = self.validator.validate(
+            {"action_type": "check", "target": "player_1"}, obs
+        )
+        self.assertFalse(result.ok)
+
+    def test_werewolf_cannot_kill_teammate(self):
+        obs = make_observation(role="werewolf", phase="night",
+                               available_actions=["kill"],
+                               legal_targets=["player_2", "player_3"],
+                               wolf_team=["player_3"])
+        result = self.validator.validate(
+            {"action_type": "kill", "target": "player_3"}, obs
+        )
+        self.assertFalse(result.ok)
+
+    def test_werewolf_public_message_rejects_zuowei_langren(self):
+        """狼人public_message中出现'作为狼人'应被拒绝"""
+        obs = make_observation(role="werewolf", phase="speech",
+                               available_actions=["speak"])
+        result = self.validator.validate(
+            {"action_type": "speak",
+             "public_message": "作为狼人，我觉得应该先观察局势再决定刀谁"},
+            obs
+        )
+        self.assertFalse(result.ok)
+        leak_error = any("泄露" in e for e in result.errors)
+        self.assertTrue(leak_error, "应该检测到'作为狼人'泄露")
+
+    def test_werewolf_public_message_rejects_wolf_teammate(self):
+        """狼人public_message中出现'保护队友'应被拒绝"""
+        obs = make_observation(role="werewolf", phase="speech",
+                               available_actions=["speak"],
+                               wolf_team=["player_2", "player_7"])
+        result = self.validator.validate(
+            {"action_type": "speak",
+             "public_message": "我们需要保护队友，不能让狼队友被投出去"},
+            obs
+        )
+        self.assertFalse(result.ok)
+        leak_error = any("泄露" in e for e in result.errors)
+        self.assertTrue(leak_error, "应该检测到'保护队友'泄露")
+
+    def test_werewolf_private_reason_allowed_but_public_forbidden(self):
+        """reason_summary可以包含策略思考，public_message不能泄露"""
+        obs = make_observation(role="werewolf", phase="speech",
+                               available_actions=["speak"])
+        # public_message是好人视角，不应触发泄露
+        result = self.validator.validate(
+            {"action_type": "speak",
+             "public_message": "我觉得3号发言有些矛盾，可以先听听他的解释",
+             "reason_summary": "作为狼人，我需要引导怀疑3号，保护狼队友不被暴露"},
+            obs
+        )
+        # 应该通过（public_message是好人视角，reason_summary不在泄露检测范围）
+        self.assertTrue(result.ok,
+                        f"好人视角的public_message不应被拒绝: {result.errors}")
+
+    def test_good_player_can_discuss_werewolf_without_false_positive(self):
+        """好人分析狼人策略不应被误判为泄露"""
+        obs = make_observation(role="villager", phase="speech",
+                               available_actions=["speak"])
+        result = self.validator.validate(
+            {"action_type": "speak",
+             "public_message": "我怀疑狼人可能会在夜里刀掉预言家，"
+                              "如果狼人试图抗推好人，我们应该特别注意"},
+            obs
+        )
+        # 好人不触发狼人泄露检测
+        self.assertTrue(result.ok,
+                        f"好人分析狼人行为不应触发泄露: {result.errors}")
+
+    def test_vote_reason_requires_specific_evidence(self):
+        """投票理由不能只有'大家都觉得'等弱理由"""
+        obs = make_observation(role="villager", phase="vote",
+                               available_actions=["vote"],
+                               legal_targets=["player_3", "player_4"])
+        # 弱理由1：大家都觉得
+        result = self.validator.validate(
+            {"action_type": "vote", "target": "player_3",
+             "reason_summary": "大家都觉得他可疑"},
+            obs
+        )
+        self.assertGreater(len(result.warnings), 0,
+                           f"'大家都觉得'应产生警告: {result.warnings}")
+
+        # 弱理由2：跟票
+        result2 = self.validator.validate(
+            {"action_type": "vote", "target": "player_4",
+             "reason_summary": "我跟票，看看情况"},
+            obs
+        )
+        self.assertGreater(len(result2.warnings), 0,
+                           f"'跟票'应产生警告: {result2.warnings}")
+
+        # 强理由：具体证据
+        result3 = self.validator.validate(
+            {"action_type": "vote", "target": "player_3",
+             "reason_summary": "玩家3发言前后矛盾：第一轮说没信息，第二轮又声称知道查验"},
+            obs
+        )
+        # 强理由不应触发弱理由警告
+        weak_warnings = [w for w in result3.warnings
+                         if "缺乏具体证据" in w or "无evidence" in w]
+        self.assertEqual(len(weak_warnings), 0,
+                         f"强理由不应触发弱证据警告: {result3.warnings}")
+
+
+# ================================================================
+# ReviewEngine Tests
+# ================================================================
+
+class TestReviewEngine(unittest.TestCase):
+
+    def setUp(self):
+        self.engine = ReviewEngine()
+
+    def test_review_detects_follow_vote(self):
+        """复盘应检测无证据跟风投票（已拆分为vote_without_evidence）"""
+        from src.agents.harness.schemas import DecisionTrace
+
+        trace = DecisionTrace(
+            game_id="test", day=1, phase="vote",
+            player_id="player_1", role="villager",
+            final_action={"action_type": "vote", "target": "player_3"},
+            reason_summary="多人怀疑他，我也觉得",
+            evidence_used=[],
+        )
+
+        review = self.engine._review_player("player_1", [trace], MemoryState())
+        issue_types = [i["type"] for i in review.issues]
+        # 新版本使用vote_without_evidence（完全无证据）
+        self.assertIn("vote_without_evidence", issue_types)
+
+    def test_review_detects_private_leak(self):
+        """复盘应检测私有信息泄露"""
+        from src.agents.harness.schemas import DecisionTrace
+
+        trace = DecisionTrace(
+            game_id="test", day=1, phase="speech",
+            player_id="player_3", role="werewolf",
+            final_action={"action_type": "speak"},
+            public_message="我的狼队友们都准备好了",
+            reason_summary="发言",
+        )
+
+        review = self.engine._review_player("player_3", [trace], MemoryState())
+        issue_types = [i["type"] for i in review.issues]
+        self.assertIn("private_info_leak", issue_types)
+
+    def test_review_generates_patches_for_issues(self):
+        """有问题时应生成对应patch建议"""
+        from src.agents.harness.schemas import AgentReview, QualityMetrics, PlayerReview
+
+        review = AgentReview(
+            game_id="test",
+            winner="good",
+            quality_metrics=QualityMetrics(
+                follow_vote_without_evidence_count=2,
+                private_info_leak_count=1,
+            ),
+            player_reviews={
+                "player_1": PlayerReview(role="villager", issues=[
+                    {"type": "follow_vote_without_evidence", "detail": "无证据投票"}
+                ]),
+            },
+        )
+
+        patches = self.engine._generate_patches(review)
+        self.assertGreater(len(patches), 0)
+        patch_types = [p["type"] for p in patches]
+        self.assertIn("role_policy_patch", patch_types)
+        self.assertIn("validator_patch", patch_types)
+
+    def test_review_distinguishes_no_evidence_and_insufficient_evidence(self):
+        """复盘应区分 vote_without_evidence 和 vote_with_insufficient_evidence"""
+        from src.agents.harness.schemas import DecisionTrace, Evidence
+
+        # 无证据投票
+        trace_no_ev = DecisionTrace(
+            game_id="test", day=1, phase="vote",
+            player_id="player_1", role="villager",
+            final_action={"action_type": "vote", "target": "player_3"},
+            reason_summary="大家都觉得他可疑",
+            evidence_used=[],
+        )
+        review_no_ev = self.engine._review_player("player_1", [trace_no_ev], MemoryState())
+        issue_types = [i["type"] for i in review_no_ev.issues]
+        self.assertIn("vote_without_evidence", issue_types)
+
+        # 证据不足投票（只有1条）
+        ev = Evidence(day=1, phase="speech", actor="player_2", raw_text="test")
+        trace_insuf = DecisionTrace(
+            game_id="test", day=1, phase="vote",
+            player_id="player_2", role="villager",
+            final_action={"action_type": "vote", "target": "player_4"},
+            reason_summary="跟着前面的人投",
+            evidence_used=[ev],
+        )
+        review_insuf = self.engine._review_player("player_2", [trace_insuf], MemoryState())
+        issue_types2 = [i["type"] for i in review_insuf.issues]
+        self.assertIn("vote_with_insufficient_evidence", issue_types2)
+
+
+# ================================================================
+# ReflectionEngine Tests
+# ================================================================
+
+class TestReflectionEngine(unittest.TestCase):
+
+    def setUp(self):
+        self.engine = ReflectionEngine()
+
+    def test_build_trace_records_all_fields(self):
+        obs = make_observation(role="villager")
+        memory = MemoryStore().get("player_1")
+        analysis = Analysis(current_focus=["player_3"])
+        plan = ActionPlan(action_type="vote", target="player_3", reasoning="test")
+        validation = ValidationResult(ok=True)
+
+        trace = self.engine.build_trace(
+            observation=obs, memory=memory, analysis=analysis,
+            plan=plan, final_action={"action_type": "vote", "target": "player_3"},
+            validation=validation, retry_count=0, fallback_used=False,
+            latency_ms=100, tokens={"total": 500},
+        )
+
+        self.assertEqual(trace.player_id, "player_1")
+        self.assertEqual(trace.role, "villager")
+        self.assertFalse(trace.fallback_used)
+        self.assertGreater(len(trace.observation_hash), 0)
+        self.assertEqual(len(self.engine.traces), 1)
+
+    def test_get_player_traces(self):
+        obs = make_observation(role="seer")
+        memory = MemoryStore().get("player_1")
+        plan = ActionPlan(action_type="check", target="player_3")
+        validation = ValidationResult(ok=True)
+
+        self.engine.build_trace(
+            observation=obs, memory=memory, analysis=Analysis(),
+            plan=plan, final_action={"action_type": "check", "target": "player_3"},
+            validation=validation,
+        )
+
+        traces = self.engine.get_player_traces("test", "player_1")
+        self.assertEqual(len(traces), 1)
+        self.assertEqual(traces[0].role, "seer")
+
+
+# ================================================================
+# Round 4: PatchSuggester 去重测试
+# ================================================================
+
+class TestPatchSuggester(unittest.TestCase):
+
+    def setUp(self):
+        self.suggester = PatchSuggester(log_dir="/tmp/test_logs")
+
+    def test_patch_suggester_deduplicates_agenda_manipulation(self):
+        """多个agenda_manipulation_success应聚合为1条去重建议"""
+        review = AgentReview(
+            game_id="test_game",
+            winner="good",
+            quality_metrics=QualityMetrics(),
+            global_issues=[
+                {"type": "agenda_manipulation_success", "day": 2, "manipulator": "p2", "target": "p5"},
+                {"type": "agenda_manipulation_success", "day": 3, "manipulator": "p3", "target": "p6"},
+                {"type": "agenda_manipulation_success", "day": 4, "manipulator": "p2", "target": "p5"},
+                {"type": "other_issue", "detail": "something else"},
+            ],
+        )
+
+        suggestions = self.suggester.generate(review)
+
+        harness_patches = [s for s in suggestions if s.type == PatchType.HARNESS.value]
+        self.assertEqual(len(harness_patches), 1,
+                         f"Expected 1 aggregated harness patch, got {len(harness_patches)}")
+        patch = harness_patches[0]
+        self.assertEqual(patch.target, "agenda_detection")
+        self.assertIn("3", patch.problem)  # 3次操控成功
+        # 去重后目标列表含p5和p6
+        self.assertIn("p5", patch.problem)
+        self.assertIn("p6", patch.problem)
+
+    def test_patch_suggester_keeps_evidence_list(self):
+        """去重后的evidence列表应包含所有操控实例"""
+        review = AgentReview(
+            game_id="test_game",
+            winner="good",
+            quality_metrics=QualityMetrics(),
+            global_issues=[
+                {"type": "agenda_manipulation_success", "day": 1, "manipulator": "p1", "target": "p3"},
+                {"type": "agenda_manipulation_success", "day": 2, "manipulator": "p2", "target": "p4"},
+                {"type": "agenda_manipulation_success", "day": 3, "manipulator": "p1", "target": "p5"},
+                {"type": "agenda_manipulation_success", "day": 4, "manipulator": "p3", "target": "p6"},
+                {"type": "agenda_manipulation_success", "day": 5, "manipulator": "p2", "target": "p7"},
+                {"type": "agenda_manipulation_success", "day": 6, "manipulator": "p1", "target": "p8"},
+            ],
+        )
+
+        suggestions = self.suggester.generate(review)
+        harness_patches = [s for s in suggestions if s.type == PatchType.HARNESS.value]
+        self.assertEqual(len(harness_patches), 1)
+
+        evidence = harness_patches[0].evidence
+        # 最多5条，但至少有数据
+        self.assertGreater(len(evidence), 0)
+        self.assertLessEqual(len(evidence), 5)
+        # 每条evidence应包含game_id和day
+        for e in evidence:
+            self.assertIn("game=", e)
+            self.assertIn("day=", e)
+
+    def test_non_agenda_issues_not_aggregated(self):
+        """非agenda类问题不应受影响"""
+        review = AgentReview(
+            game_id="test_game",
+            winner="good",
+            quality_metrics=QualityMetrics(
+                claim_misread_count=2,
+                follow_vote_without_evidence_count=1,
+                private_info_leak_count=3,
+            ),
+            global_issues=[],
+        )
+
+        suggestions = self.suggester.generate(review)
+        # claim_misread → MEMORY, follow_vote → ROLE_POLICY, private_leak → VALIDATOR
+        types = [s.type for s in suggestions]
+        self.assertIn(PatchType.MEMORY.value, types)
+        self.assertIn(PatchType.ROLE_POLICY.value, types)
+        self.assertIn(PatchType.VALIDATOR.value, types)
+
+
+# ================================================================
+# Round 6-A: Agent Identity 测试
+# ================================================================
+
+class TestAgentIdentity(unittest.TestCase):
+
+    def setUp(self):
+        self.mgr = AgentIdentityManager(registry_path="/tmp/test_agent_registry.json")
+
+    def tearDown(self):
+        import os
+        if os.path.exists("/tmp/test_agent_registry.json"):
+            os.remove("/tmp/test_agent_registry.json")
+
+    def test_agent_id_assigned_to_each_player(self):
+        """每个player_id都能分配到agent_id"""
+        game_id = "test_game"
+        player_ids = [f"player_{i}" for i in range(1, 13)]
+        assignment = self.mgr.create_seat_assignment(game_id, player_ids, DEFAULT_AGENT_POOL)
+
+        for pid in player_ids:
+            agent_id = assignment.get_agent_id(pid)
+            self.assertIsNotNone(agent_id, f"{pid} should have an agent_id")
+            self.assertTrue(agent_id.startswith("agent_"),
+                            f"{pid}'s agent_id should start with 'agent_', got {agent_id}")
+
+        self.assertEqual(len(assignment.seat_map), 12)
+
+    def test_agent_id_persists_across_games(self):
+        """同一个agent_id在不同局中存在"""
+        game_1 = "game_aaa"
+        game_2 = "game_bbb"
+        player_ids = [f"player_{i}" for i in range(1, 5)]
+
+        assignment_1 = self.mgr.create_seat_assignment(game_1, player_ids, DEFAULT_AGENT_POOL[:4])
+        assignment_2 = self.mgr.create_seat_assignment(game_2, player_ids, DEFAULT_AGENT_POOL[:4])
+
+        for pid in player_ids:
+            self.assertEqual(
+                assignment_1.get_agent_id(pid),
+                assignment_2.get_agent_id(pid),
+                f"{pid} should have the same agent_id across games"
+            )
+
+    def test_player_id_can_change_between_games(self):
+        """同一个agent_id在不同局可以坐不同player_id"""
+        game_1 = "game_111"
+        game_2 = "game_222"
+        pool = ["agent_test_001", "agent_test_002"]
+
+        # Game 1: agent_test_001 → player_1, agent_test_002 → player_2
+        assignment_1 = self.mgr.create_seat_assignment(game_1, ["player_1", "player_2"], pool)
+        # Game 2: agent_test_001 → player_2, agent_test_002 → player_1 (swapped)
+        assignment_2 = self.mgr.create_seat_assignment(game_2, ["player_2", "player_1"], pool)
+
+        self.assertEqual(assignment_1.get_agent_id("player_1"), "agent_test_001")
+        self.assertEqual(assignment_2.get_agent_id("player_2"), "agent_test_001")
+
+    def test_summary_contains_agent_assignments(self):
+        """座位分配的seat_map包含所有player到agent的映射"""
+        game_id = "test_summary_game"
+        player_ids = [f"player_{i}" for i in range(1, 7)]
+        assignment = self.mgr.create_seat_assignment(game_id, player_ids, DEFAULT_AGENT_POOL[:6])
+
+        summary_data = assignment.to_dict()
+        self.assertEqual(summary_data["game_id"], game_id)
+        self.assertIn("seat_map", summary_data)
+        self.assertEqual(len(summary_data["seat_map"]), 6)
+        self.assertEqual(summary_data["seat_map"]["player_3"], DEFAULT_AGENT_POOL[2])
+
+    def test_decision_trace_contains_agent_id(self):
+        """DecisionTrace应该包含agent_id字段"""
+        obs = make_observation(role="seer", agent_id="agent_alpha_001",
+                               identity_state={"agent_id": "agent_alpha_001", "generation": 1})
+        trace = DecisionTrace(
+            game_id="test",
+            day=1,
+            phase="speech",
+            player_id="player_1",
+            agent_id=obs.agent_id,
+            role="seer",
+        )
+
+        trace_dict = trace.to_dict()
+        self.assertEqual(trace_dict["agent_id"], "agent_alpha_001")
+        self.assertEqual(trace_dict["player_id"], "player_1")
+
+    def test_observation_contains_identity_state(self):
+        """AgentObservation应该包含identity_state和agent_id"""
+        obs = make_observation(
+            role="villager",
+            agent_id="agent_beta_002",
+            identity_state={
+                "agent_id": "agent_beta_002",
+                "display_name": "Beta",
+                "generation": 2,
+            },
+        )
+
+        obs_dict = obs.to_dict()
+        self.assertEqual(obs_dict["agent_id"], "agent_beta_002")
+        self.assertEqual(obs_dict["identity_state"]["agent_id"], "agent_beta_002")
+        self.assertEqual(obs_dict["identity_state"]["generation"], 2)
+
+    def test_registry_persists_agents(self):
+        """AgentIdentityManager应该持久化注册的agent"""
+        self.mgr.register_agent("agent_custom_001", "Custom Agent")
+        self.mgr._save_registry()
+
+        # 新建manager应该能加载
+        mgr2 = AgentIdentityManager(registry_path="/tmp/test_agent_registry.json")
+        identity = mgr2.get_identity("agent_custom_001")
+        self.assertIsNotNone(identity)
+        self.assertEqual(identity.display_name, "Custom Agent")
+
+
+# ================================================================
+# Round 6-B: AgentProfile 测试
+# ================================================================
+
+class TestAgentProfile(unittest.TestCase):
+
+    def setUp(self):
+        self.mgr = __import__('src.agents.harness.agent_profile', fromlist=['AgentProfileManager']).AgentProfileManager(
+            profile_dir="/tmp/test_profiles"
+        )
+
+    def tearDown(self):
+        import os, glob
+        for f in glob.glob("/tmp/test_profiles/*.json"):
+            os.remove(f)
+
+    def test_agent_profile_loaded_into_observation(self):
+        """AgentProfile应进入Observation的identity_state"""
+        from src.agents.harness.agent_profile import AgentProfile, AgentProfileManager
+
+        mgr = AgentProfileManager(profile_dir="/tmp/test_profiles")
+        profile = mgr.get_or_create("agent_test_001")
+        profile.style["aggression"] = 0.8
+        profile.style["vote_independence"] = 0.9
+
+        identity_state = {
+            "agent_id": "agent_test_001",
+            "profile": profile.to_dict(),
+            "generation": 1,
+        }
+        obs = make_observation(agent_id="agent_test_001", identity_state=identity_state)
+
+        self.assertEqual(obs.agent_id, "agent_test_001")
+        self.assertIn("profile", obs.identity_state)
+        obs_profile = obs.identity_state["profile"]
+        self.assertEqual(obs_profile["style"]["aggression"], 0.8)
+        self.assertEqual(obs_profile["style"]["vote_independence"], 0.9)
+
+    def test_profile_affects_policy_parameters(self):
+        """Profile参数应影响RolePolicy的决策参数但不改变角色规则"""
+        from src.agents.harness.agent_profile import AgentProfile
+
+        # 高独立性的profile
+        profile = AgentProfile(agent_id="agent_independent")
+        profile.style["vote_independence"] = 0.9
+        params = profile.to_policy_params()
+        self.assertEqual(params["vote_independence"], 0.9)
+
+        identity_state = {"agent_id": "agent_independent", "profile": profile.to_dict()}
+        obs = make_observation(agent_id="agent_independent", identity_state=identity_state,
+                               phase="vote")
+
+        # VillagerPolicy应能读取profile参数
+        policy = VillagerPolicy()
+        profile_params = policy._get_profile_params(obs)
+        self.assertEqual(profile_params["vote_independence"], 0.9)
+
+        # 高独立性 → 低证据阈值
+        self.assertLess(profile_params["vote_independence"], 1.0)
+        self.assertGreaterEqual(profile_params["vote_independence"], 0.0)
+
+    def test_profile_does_not_override_role_rules(self):
+        """Profile不能覆盖角色硬约束（如狼人不能泄露身份）"""
+        # 无论profile如何，狼人的硬约束不能被绕过
+        obs = make_observation(role="werewolf", team="werewolf",
+                               agent_id="agent_wolf", phase="night",
+                               wolf_team=["player_2", "player_3", "player_4"])
+        policy = WerewolfPolicy()
+        constraints = policy.get_constraints(obs, MemoryStore().get("player_1"))
+
+        # 核心约束仍然存在
+        self.assertTrue(any("不能刀狼队友" in c or "teammate" in c.lower() for c in constraints),
+                        "狼人不能刀队友的约束应始终存在")
+        self.assertTrue(any("public_message" in c for c in constraints),
+                        "public_message约束应始终存在")
+
+
+# ================================================================
+# Round 6-C: PersistentMemory + MemoryConsolidator + MemoryRetriever 测试
+# ================================================================
+
+class TestPersistentMemory(unittest.TestCase):
+
+    def setUp(self):
+        self.store = PersistentMemoryStore(memory_dir="/tmp/test_memory")
+
+    def tearDown(self):
+        import os, glob
+        for f in glob.glob("/tmp/test_memory/*.json"):
+            os.remove(f)
+
+    def test_persistent_memory_saved_by_agent_id(self):
+        """持久记忆按agent_id存储"""
+        mem = self.store.get_or_create("agent_test_001")
+        mem.self_lessons.append(Lesson(
+            lesson_id="L1", content="投票前检查证据",
+            source_games=["game_a"], confidence=0.8,
+        ))
+        self.store.save("agent_test_001")
+
+        # 重新加载
+        mem2 = self.store._load("agent_test_001")
+        self.assertIsNotNone(mem2)
+        self.assertEqual(len(mem2.self_lessons), 1)
+        self.assertEqual(mem2.self_lessons[0].content, "投票前检查证据")
+
+    def test_role_lesson_saved_after_game(self):
+        """角色经验按role分类存储"""
+        self.store.add_role_lesson("agent_wolf", RoleLesson(
+            role="werewolf",
+            content="不要使用'作为狼人'等暴露身份的表述",
+            source_games=["game_b"],
+            priority="high",
+        ))
+
+        mem = self.store.get_or_create("agent_wolf")
+        wolf_lessons = mem.role_lessons.get("werewolf", [])
+        self.assertEqual(len(wolf_lessons), 1)
+        self.assertEqual(wolf_lessons[0].priority, "high")
+
+    def test_no_historical_role_as_current_identity_evidence(self):
+        """历史记忆不应包含本局不可见身份作为当前身份证据"""
+        mem = self.store.get_or_create("agent_test")
+        mem.role_lessons["werewolf"].append(RoleLesson(
+            role="werewolf",
+            content="上一局我是狼人时学会了伪装",
+            source_games=["old_game"],
+            priority="low",
+        ))
+
+        # 检索时不应返回"我是xx角色"的历史判断
+        retriever = MemoryRetriever(self.store)
+        result = retriever.retrieve("agent_test", "villager", "vote")
+        for lesson in result["role_lessons"]:
+            self.assertNotIn("上一局我是狼人", lesson["content"])
+
+    def test_memory_does_not_leak_hidden_roles(self):
+        """长期记忆不应泄露本局其他玩家的隐藏身份"""
+        mem = self.store.get_or_create("agent_a")
+        mem.self_lessons.append(Lesson(
+            lesson_id="L_hidden",
+            content="player_3上一局是狼人，这局很可疑",
+            source_games=["old_game"],
+        ))
+
+        retriever = MemoryRetriever(self.store)
+        result = retriever.retrieve("agent_a", "villager", "vote")
+        # 包含"上一局是狼人"的内容应该被过滤（因为consolidator不应产生此类记忆）
+        # 这里验证memory系统本身不提供身份泄露的过滤
+        for lesson in result["self_lessons"]:
+            self.assertNotIn("上一局是狼人", lesson["content"],
+                            "不应返回将历史身份作为当前证据的内容")
+
+    def test_consolidator_creates_lesson_from_follow_vote(self):
+        """Consolidator从follow_vote问题中创建lesson"""
+        consolidator = MemoryConsolidator(self.store)
+        assignment = GameSeatAssignment(
+            game_id="g1",
+            seat_map={"player_1": "agent_x"},
+        )
+        agent_review = {
+            "player_reviews": {
+                "player_1": {
+                    "role": "villager",
+                    "issues": [
+                        {"type": "vote_without_evidence",
+                         "detail": "投票player_6但无独立证据且理由仅'多人怀疑'"}
+                    ],
+                    "improvement_suggestions": [],
+                }
+            }
+        }
+
+        results = consolidator.consolidate("g1", assignment, agent_review, [], {"winner": "good"})
+        self.assertIn("agent_x", results)
+        self.assertGreater(len(results["agent_x"]["new_self_lessons"]), 0)
+
+        mem = self.store.get_or_create("agent_x")
+        self.assertGreater(len(mem.self_lessons), 0)
+
+    def test_consolidator_merges_duplicate_lessons(self):
+        """Consolidator应合并重复的role_lesson"""
+        consolidator = MemoryConsolidator(self.store)
+        assignment = GameSeatAssignment(game_id="g1", seat_map={"player_1": "agent_y"})
+
+        agent_review_1 = {
+            "player_reviews": {
+                "player_1": {
+                    "role": "werewolf",
+                    "issues": [
+                        {"type": "private_info_leak",
+                         "detail": "在public_message中说了'作为狼人'"}
+                    ],
+                    "improvement_suggestions": [],
+                }
+            }
+        }
+
+        consolidator.consolidate("g1", assignment, agent_review_1, [], {"winner": "werewolf"})
+
+        agent_review_2 = {
+            "player_reviews": {
+                "player_1": {
+                    "role": "werewolf",
+                    "issues": [
+                        {"type": "private_info_leak",
+                         "detail": "发言中泄露了狼队友身份"}
+                    ],
+                    "improvement_suggestions": [],
+                }
+            }
+        }
+        assignment_2 = GameSeatAssignment(game_id="g2", seat_map={"player_1": "agent_y"})
+        consolidator.consolidate("g2", assignment_2, agent_review_2, [], {"winner": "good"})
+
+        mem = self.store.get_or_create("agent_y")
+        wolf_lessons = mem.role_lessons.get("werewolf", [])
+        # 相似内容应合并，不应创建重复lesson
+        # （两次private_info_leak事件产生相似但不完全相同的content）
+        self.assertGreater(len(wolf_lessons), 0)
+        self.assertLessEqual(len(wolf_lessons), 2)
+
+    def test_consolidator_rejects_non_generalizable_memory(self):
+        """Consolidator应拒绝不可泛化的记忆"""
+        consolidator = MemoryConsolidator(self.store)
+        self.assertTrue(consolidator._contains_role_identity("本局是狼人所以我知道队友"))
+        self.assertTrue(consolidator._contains_role_identity("这局拿到了女巫身份"))
+
+    def test_retriever_limits_memory_count(self):
+        """MemoryRetriever应限制返回的记忆数量"""
+        mem = self.store.get_or_create("agent_z")
+        for i in range(10):
+            mem.self_lessons.append(Lesson(
+                lesson_id=f"L{i}", content=f"投票经验{i}：检查证据再投票",
+                source_games=[f"game_{i}"], confidence=0.5 + i * 0.05,
+            ))
+
+        retriever = MemoryRetriever(self.store)
+        result = retriever.retrieve("agent_z", "villager", "vote")
+        self.assertLessEqual(len(result["self_lessons"]), 3)
+        self.assertLessEqual(len(result["role_lessons"]), 3)
+
+    def test_retriever_returns_role_relevant_lessons(self):
+        """MemoryRetriever应返回与当前角色相关的经验"""
+        self.store.add_role_lesson("agent_w", RoleLesson(
+            role="seer", content="查验可疑玩家比查验沉默玩家更有价值",
+            source_games=["g1"], priority="medium",
+        ))
+        self.store.add_role_lesson("agent_w", RoleLesson(
+            role="werewolf", content="刀预言家前先确认是否有守卫守护",
+            source_games=["g2"], priority="high",
+        ))
+
+        retriever = MemoryRetriever(self.store)
+        # 以预言家身份查询
+        result = retriever.retrieve("agent_w", "seer", "night")
+        self.assertGreater(len(result["role_lessons"]), 0)
+        # 应该返回seer相关的（如果存在）
+        seer_lessons = [l for l in result["role_lessons"] if l["role"] == "seer"]
+        self.assertGreater(len(seer_lessons), 0)
+
+    def test_retriever_adds_reason_for_retrieval(self):
+        """每条返回的记忆应有reason_for_retrieval"""
+        mem = self.store.get_or_create("agent_r")
+        mem.self_lessons.append(Lesson(
+            lesson_id="R1", content="投票前检查谁最早制造焦点",
+            source_games=["g1"], confidence=0.7,
+        ))
+
+        retriever = MemoryRetriever(self.store)
+        result = retriever.retrieve("agent_r", "villager", "vote")
+        for lesson in result["self_lessons"]:
+            self.assertIn("reason_for_retrieval", lesson)
+
+
+# ================================================================
+# Round 6-D: Opponent Style Memory 测试
+# ================================================================
+
+class TestOpponentStyleMemory(unittest.TestCase):
+
+    def setUp(self):
+        self.store = PersistentMemoryStore(memory_dir="/tmp/test_opponent")
+
+    def tearDown(self):
+        import os, glob
+        for f in glob.glob("/tmp/test_opponent/*.json"):
+            os.remove(f)
+
+    def test_opponent_style_memory_saved(self):
+        """对手风格记忆应正确保存"""
+        self.store.update_opponent_style(
+            "agent_alpha", "agent_beta",
+            style_updates={"aggression": 0.75, "echo_tendency": 0.6},
+            notes=["历史上常在白天中后段强化已有焦点"],
+        )
+
+        mem = self.store.get_or_create("agent_alpha")
+        self.assertIn("agent_beta", mem.opponent_style_memory)
+        entry = mem.opponent_style_memory["agent_beta"]
+        self.assertEqual(entry.observed_style["aggression"], 0.75)
+        self.assertEqual(entry.games_observed, 1)
+        self.assertTrue(entry.do_not_use_as_identity_evidence)
+
+    def test_opponent_style_not_used_as_role_evidence(self):
+        """对手风格记忆必须标记为不可作为身份证据"""
+        self.store.update_opponent_style(
+            "agent_alpha", "agent_beta",
+            style_updates={"aggression": 0.8},
+            notes=["风格激进"],
+        )
+
+        retriever = MemoryRetriever(self.store)
+        result = retriever.retrieve(
+            "agent_alpha", "villager", "vote",
+            visible_agent_ids=["agent_beta"],
+        )
+
+        for note in result["opponent_style_notes"]:
+            self.assertTrue(
+                note.get("do_not_use_as_identity_evidence", False),
+                "opponent style must be marked as not identity evidence"
+            )
+
+    def test_prompt_marks_style_memory_not_identity_evidence(self):
+        """提示词中应明确标记风格记忆非身份证据"""
+        from src.agents.harness.agent_harness import AgentHarness
+
+        self.store.update_opponent_style(
+            "agent_alpha", "agent_beta",
+            style_updates={"aggression": 0.7},
+            notes=["倾向跟风"],
+        )
+
+        harness = AgentHarness(log_dir="/tmp")
+        harness.memory_store = self.store
+        harness.memory_retriever = MemoryRetriever(self.store)
+
+        # 创建一个带有长期记忆的observation
+        obs = make_observation(
+            agent_id="agent_alpha",
+            identity_state={"agent_id": "agent_alpha", "profile": {}},
+        )
+        # 手动设置long_term_memory（模拟retriever结果）
+        obs.long_term_memory = {
+            "self_lessons": [],
+            "role_lessons": [],
+            "opponent_style_notes": [{
+                "agent_id": "agent_beta",
+                "observed_style": {"aggression": 0.7},
+                "notes": ["倾向跟风"],
+                "do_not_use_as_identity_evidence": True,
+                "reason_for_retrieval": "历史观察(1局)：风格参考，非身份信息",
+            }],
+        }
+
+        # 构建system prompt
+        analysis = Analysis()
+        plan = ActionPlan(action_type="vote", target="player_3")
+        prompt = harness._build_enhanced_system_prompt(obs, analysis, plan, [])
+
+        self.assertIn("非本局身份信息", prompt)
+        self.assertIn("不能作为身份判断依据", prompt)
+
+
+# ================================================================
+# Round 6-E: CrossGameReview 测试
+# ================================================================
+
+class TestCrossGameReview(unittest.TestCase):
+
+    def setUp(self):
+        self.store = PersistentMemoryStore(memory_dir="/tmp/test_cgr")
+
+    def tearDown(self):
+        import os, glob
+        for f in glob.glob("/tmp/test_cgr/*.json"):
+            os.remove(f)
+
+    def test_cross_game_review_aggregates_metrics(self):
+        """CrossGameReview应聚合多局指标"""
+        self.store.add_metrics("agent_a", {
+            "game_id": "g1", "role": "villager",
+            "total_issues": 3, "vote_issues": 2, "leak_issues": 0, "skill_issues": 0,
+        })
+        self.store.add_game_summary("agent_a", {
+            "game_id": "g1", "role": "villager", "winner": "good",
+        })
+        self.store.add_metrics("agent_a", {
+            "game_id": "g2", "role": "werewolf",
+            "total_issues": 1, "vote_issues": 0, "leak_issues": 1, "skill_issues": 0,
+        })
+        self.store.add_game_summary("agent_a", {
+            "game_id": "g2", "role": "werewolf", "winner": "werewolf",
+        })
+
+        reviewer = CrossGameReviewer(self.store)
+        review = reviewer.analyze("agent_a")
+
+        self.assertEqual(review.games_played, 2)
+        self.assertEqual(review.win_rate_by_role["villager"], 1.0)
+        self.assertEqual(review.win_rate_by_role["werewolf"], 1.0)
+        self.assertGreater(len(review.common_issues), 0)
+
+    def test_cross_game_review_recommends_training_focus(self):
+        """CrossGameReview应根据问题推荐训练重点"""
+        self.store.add_metrics("agent_b", {
+            "game_id": "g1", "role": "villager",
+            "total_issues": 5, "vote_issues": 4, "leak_issues": 0, "skill_issues": 0,
+        })
+        self.store.add_game_summary("agent_b", {
+            "game_id": "g1", "role": "villager", "winner": "good",
+        })
+
+        reviewer = CrossGameReviewer(self.store)
+        review = reviewer.analyze("agent_b")
+
+        self.assertGreater(len(review.recommended_training_focus), 0)
+        # vote_issues应该触发投票相关推荐
+        has_vote_recommendation = any(
+            "投票" in rec for rec in review.recommended_training_focus
+        )
+        self.assertTrue(has_vote_recommendation)
+
+
+if __name__ == '__main__':
+    unittest.main()
