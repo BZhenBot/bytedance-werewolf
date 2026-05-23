@@ -1012,6 +1012,108 @@ class TestAgentProfile(unittest.TestCase):
         self.assertTrue(any("public_message" in c for c in constraints),
                         "public_message约束应始终存在")
 
+    # ---- Round 7: AgentProfile 保守更新 ----
+
+    def test_update_profile_rejects_insufficient_games(self):
+        """局数不足时应拒绝更新profile"""
+        from src.agents.harness.agent_profile import AgentProfileManager
+        from src.agents.harness.cross_game_review import CrossGameReview
+
+        mgr = AgentProfileManager(profile_dir="/tmp/test_profiles")
+        review = CrossGameReview(agent_id="agent_new", games_played=2)
+        result = mgr.update_profile_from_cross_game_metrics("agent_new", review)
+
+        self.assertFalse(result["updated"])
+        self.assertIn("局数不足", result["reason"])
+
+    def test_update_profile_delta_within_max(self):
+        """单次profile更新delta应≤MAX_DELTA"""
+        from src.agents.harness.agent_profile import AgentProfileManager
+        from src.agents.harness.cross_game_review import CrossGameReview
+
+        mgr = AgentProfileManager(profile_dir="/tmp/test_profiles")
+        review = CrossGameReview(
+            agent_id="agent_delta",
+            games_played=5,
+            regressing_metrics=["vote_issues（2.0→3.5）"],
+        )
+        result = mgr.update_profile_from_cross_game_metrics("agent_delta", review)
+
+        self.assertTrue(result["updated"])
+        for key, delta in result["deltas"].items():
+            self.assertLessEqual(abs(delta), AgentProfileManager.MAX_DELTA,
+                                f"{key}的delta应≤{AgentProfileManager.MAX_DELTA}，实际={delta}")
+
+    def test_update_profile_clamps_to_zero_one(self):
+        """Profile更新后值应clamp到[0, 1]"""
+        from src.agents.harness.agent_profile import AgentProfileManager
+        from src.agents.harness.cross_game_review import CrossGameReview
+
+        mgr = AgentProfileManager(profile_dir="/tmp/test_profiles")
+
+        # 将vote_independence设为接近0，再施加负delta
+        profile = mgr.get_or_create("agent_clamp")
+        profile.style["vote_independence"] = 0.01
+        mgr._save_profile(profile)
+
+        review = CrossGameReview(
+            agent_id="agent_clamp",
+            games_played=5,
+            regressing_metrics=["vote_issues（1.0→3.0）"],
+        )
+        mgr.update_profile_from_cross_game_metrics("agent_clamp", review)
+
+        updated = mgr.get_or_create("agent_clamp")
+        self.assertGreaterEqual(updated.style["vote_independence"], 0.0)
+        self.assertLessEqual(updated.style["vote_independence"], 1.0)
+
+    def test_update_profile_records_history(self):
+        """Profile更新应记录update_history"""
+        from src.agents.harness.agent_profile import AgentProfileManager
+        from src.agents.harness.cross_game_review import CrossGameReview
+
+        mgr = AgentProfileManager(profile_dir="/tmp/test_profiles")
+        review = CrossGameReview(
+            agent_id="agent_history",
+            games_played=5,
+            regressing_metrics=["vote_issues（1.0→3.0）", "leak_issues（0.5→2.0）"],
+        )
+        mgr.update_profile_from_cross_game_metrics("agent_history", review)
+
+        profile = mgr.get_or_create("agent_history")
+        self.assertGreater(len(profile.profile_update_history), 0,
+                         "应记录至少一条更新历史")
+        latest = profile.profile_update_history[-1]
+        self.assertEqual(latest["games_played"], 5)
+        self.assertIn("deltas", latest)
+        self.assertIn("timestamp", latest)
+
+    def test_update_profile_vote_issue_affects_independence(self):
+        """vote_issues退步应降低vote_independence，改进应提升"""
+        from src.agents.harness.agent_profile import AgentProfileManager
+        from src.agents.harness.cross_game_review import CrossGameReview
+
+        mgr = AgentProfileManager(profile_dir="/tmp/test_profiles")
+
+        # 初始值
+        profile = mgr.get_or_create("agent_vote")
+        self.assertEqual(profile.style["vote_independence"], 0.5)
+
+        # vote_issues退步 → vote_independence应降低
+        review_regress = CrossGameReview(
+            agent_id="agent_vote",
+            games_played=5,
+            regressing_metrics=["vote_issues（1.0→3.0）"],
+        )
+        result = mgr.update_profile_from_cross_game_metrics("agent_vote", review_regress)
+        self.assertTrue(result["updated"])
+        # delta应为负
+        vote_delta = result["deltas"].get("vote_independence", 0)
+        self.assertLess(vote_delta, 0, "退步时vote_independence应降低")
+
+        updated = mgr.get_or_create("agent_vote")
+        self.assertLess(updated.style["vote_independence"], 0.5)
+
 
 # ================================================================
 # Round 6-C: PersistentMemory + MemoryConsolidator + MemoryRetriever 测试
