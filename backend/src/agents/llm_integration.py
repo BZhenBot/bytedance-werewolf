@@ -6,6 +6,10 @@ import random
 from datetime import datetime
 
 
+class LLMAPIError(RuntimeError):
+    """真实 LLM API 调用失败。已配置 API Key 时不得静默降级为 FakeLLM。"""
+
+
 class LLMClient:
     # 模型价格配置 (元/1K tokens)
     MODEL_PRICES = {
@@ -180,7 +184,9 @@ class LLMClient:
                             print(f"\n⚠️  LLM API 返回空响应，等待 {wait_time:.1f} 秒后进行第 {attempt + 2} 次重试...")
                             time.sleep(wait_time)
                             continue
-                        print(f"\n⚠️  LLM API 返回空响应，已达到最大重试次数")
+                        message = "LLM API 返回空响应，已达到最大重试次数"
+                        print(f"\n⚠️  {message}")
+                        raise LLMAPIError(message)
                     else:
                         # 成功响应，重置计数器和退避时间
                         if self.empty_response_count > 0:
@@ -208,8 +214,9 @@ class LLMClient:
                         print(f"\n❌ LLM API Error: {response.status_code} - {response.text}，等待 {wait_time:.1f} 秒后进行第 {attempt + 2} 次重试...")
                         time.sleep(wait_time)
                         continue
-                    print(f"\n❌ LLM API Error: {response.status_code} - {response.text}")
-                    return self._mock_response(messages)
+                    message = f"LLM API Error: {response.status_code} - {response.text}"
+                    print(f"\n❌ {message}")
+                    raise LLMAPIError(message)
             except Exception as e:
                 self.rate_limit_backoff = min(self.rate_limit_backoff * self.backoff_multiplier, self.max_backoff)
                 if attempt < max_retries:
@@ -220,7 +227,7 @@ class LLMClient:
                 print(f"\n❌ LLM调用失败: {e}")
                 import traceback
                 traceback.print_exc()
-                return self._mock_response(messages)
+                raise LLMAPIError(f"LLM调用失败: {e}") from e
     
     def get_statistics(self) -> Dict[str, Any]:
         num_calls = len(self.llm_call_history)

@@ -40,14 +40,17 @@ class ReflectionEngine:
         fallback_used: bool = False,
         latency_ms: int = 0,
         tokens: Optional[dict] = None,
+        action_source: str = "llm_raw",
+        repair_applied: bool = False,
+        modified_fields: list = None,
+        repair_reason: Optional[str] = None,
+        original_action: Optional[dict] = None,
+        warnings: list = None,
     ) -> DecisionTrace:
         """构造决策轨迹"""
         obs_hash = self._compute_observation_hash(observation)
 
-        # 提取使用的证据
         evidence_used = self._extract_evidence_used(final_action, memory)
-
-        # 提取使用的私有信息
         private_info_used = self._extract_private_info_used(final_action, observation)
 
         trace = DecisionTrace(
@@ -70,6 +73,12 @@ class ReflectionEngine:
             reason_summary=final_action.get("reason_summary", ""),
             latency_ms=latency_ms,
             tokens=tokens or {},
+            action_source=action_source,
+            repair_applied=repair_applied,
+            modified_fields=modified_fields or [],
+            repair_reason=repair_reason,
+            original_action=original_action,
+            warnings=warnings or [],
         )
 
         self.traces.append(trace)

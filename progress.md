@@ -111,6 +111,10 @@
 | Q1 | 猎人开枪逻辑错误 | ✅ fixed | 移除alive检查，允许猎人被淘汰后开枪 |
 | Q2 | python命令未找到 | ✅ fixed | 使用python3替代python |
 | Q3 | WebSocket连接管理 | ✅ resolved | 实现broadcast_game_state函数 |
+| Q4 | 预言家白天发言过早完整爆出查验链 | 🔄 investigating | 检查 SeerPolicy / ReasoningPipeline，改为按局势选择是否起跳，只报必要查验 |
+| Q5 | 观战端缺少夜晚行动可复盘信息 | 🔄 investigating | 补充 debug/god 视角夜晚行动摘要，公开视角仅展示平安夜/死亡结果 |
+| Q6 | 第二天仍围绕第一天旧话题打圈 | 🔄 investigating | 限制当天上下文权重，引入今日议题推进/话题刷新规则 |
+| Q7 | 需要真实 LLM API 前端复盘，不使用 mock | ⏳ pending confirmation | 真实 API 调用涉及网络和费用，待本地配置确认后执行 |
 
 ---
 
@@ -160,6 +164,73 @@
 9. **Leaderboard排行榜**：全局和角色排行榜系统
 10. **Docker部署**：完整的容器化配置
 
+---
+
+## 9. 2026-05-25 持续开发 Loop 记录
+
+### Loop 1：PublicGameState 地基
+- 新增 `GET /api/games/{game_id}/public-state`，返回普通观众专用公开状态。
+- 公开状态包含 12 名玩家、AI 人格资料、投票状态、公开事件、暂停和倍速字段。
+- public WebSocket `initial_state/state_update` 改为推送 PublicGameState。
+- 前端 public 模式改优先消费 `/public-state`，player/debug 视角继续使用旧视角接口。
+- 更新 `shared/api-contract.md` 和契约测试。
+- 验证：`backend/tests/test_api_contract.py` 22 passed；`frontend npm run build` 通过。
+
+### Loop 2：P0 全量测试修复
+- 修复 `InformationFilter.build_visible_state` 旧语义，public/player 视角不再返回 top-level `players`。
+- 原始 PlayerAgent 和 Harness 解析非法 JSON 时不再用另一个全局 LLM 重试导致 fallback 被洗白。
+- Harness system prompt 明确标注对手风格记忆是“非本局身份信息”，不能作为身份判断依据。
+- 验证：失败集合 5 passed；全量后端 `264 passed, 1 skipped`；前端构建通过。
+
+### Loop 3：12 人局控制能力
+- 新增后端 `pause/resume/speed/restart` 控制接口，均返回 PublicGameState。
+- `speed` 限定为 `1 / 2 / 4 / 8`。
+- 前端控制面板接入暂停/继续、倍速和重新开局。
+- 更新 API 契约和控制接口测试。
+- 验证：`backend/tests/test_api_contract.py` 25 passed；前端构建通过。
+
+### Loop 4：Agent 人格化展示
+- 玩家卡片展示后端下发的 `display_name/title/personality/speech_style/status_tags`。
+- 玩家详情展示昵称、称号、人格、发言风格、简介。
+- 身份详情改用 `role_revealed/public_role`，保持普通观战态隐藏活人身份。
+- 验证：前端构建通过。
+
+### Loop 5：游戏桌 UI
+- 新增 `GameTable` 和 `PlayerSeat`，把主观战区域改为 12 人围桌布局。
+- 桌面端使用环形座位和中央阶段焦点；移动端自动退化为两列座位网格。
+- 主布局从三栏调试台改为“游戏桌 + 发言/事件 + 右侧控制”。
+- 玩家席位继续使用 `role_revealed/public_role`，普通公众视角只显示“身份隐藏”。
+- 验证：前端构建通过；契约测试 25 passed；Chrome headless 截图检查桌面/手机均渲染 12 个席位且无座位重叠。
+
+### Loop 6：观众预测系统
+- 新增 `PredictionPanel`，右侧标签增加“预测”。
+- 支持本地猜 4 名狼人、猜胜方、猜今晚死亡玩家。
+- 预测按 `game_id` 存入 `localStorage`，刷新后可恢复，不依赖后端和 debug 数据。
+- 游戏结束或身份/死亡公开后，基于 `PublicGameState` 的公开字段计算命中情况。
+- 验证：前端构建通过；Chrome headless 截图检查预测面板可见，狼人/胜方/死亡预测控件均渲染。
+
+### Loop 7：局后战报
+- 后端新增 `GET /api/games/{game_id}/summary`，启发式生成局后战报，不依赖 LLM。
+- `PublicGameState.summary` 在游戏结束后自动附带战报，供普通观众直接查看。
+- 前端新增 `GameSummaryPanel` 和“战报”标签，可查看胜方、MVP、背锅侠、最佳发言、神之一票、关键转折点，并复制复盘文本。
+- 验证：`backend/tests/test_api_contract.py` 27 passed；`backend/tests/` 269 passed, 1 skipped；前端构建通过。
+
+### Loop 8：Mock 与战报入口收紧
+- 首页“加载示例数据”仅在 `REACT_APP_USE_MOCK=true` 时显示，避免默认可进入 Mock。
+- `AGENTS.md` 和 `CLAUDE.md` 中的 Mock 环境变量统一为 CRA 实际使用的 `REACT_APP_USE_MOCK=true`。
+- 右侧“战报”标签仅在 `game_over` 或 `summary` 已存在时显示，避免对局中途开放未完成战报入口。
+- 验证：前端构建通过。
+
+### Loop 9：发言系统与夜晚复盘修正
+- 修复女巫 Harness 毒人路径中的 `ocus` 未定义变量，避免真实局进入毒药分支时崩溃。
+- 前端发言流的开场/归票摘要改为读取当天真实 `day_opening` / `vote_rally` 事件，不再从发言日志截取旧内容冒充摘要。
+- `PublicGameState` 契约补充 `current_speech_day`，明确主屏只聚焦当前发言日。
+- 契约补充 `night_end`、`day_opening`、`vote_rally`、`wolf_discussion_message` 以及 debug/god 专用 `night_actions` 字段说明。
+- WebSocket `night_end` 对 public 视角裁剪 `night_actions`，debug/god 视角保留夜晚行动复盘，满足信息隔离。
+- 新增契约测试覆盖 public 夜晚结算负载不得包含私密夜晚行动。
+- 验证：`cd backend && python3 -m pytest tests/test_api_contract.py tests/test_harness.py tests/test_phase_manager.py -q` 通过，`169 passed, 5 warnings`；`cd frontend && npm run build` 通过。
+- 真实 LLM 短局验证待外部 API 数据传输授权：当前尝试访问 DeepSeek 被安全审查拦截，原因是会向第三方发送本地提示词和对局状态。
+
 ### 技术栈
 - 后端：Python 3.12 + FastAPI + Uvicorn
 - 前端：React 18 + JavaScript
@@ -177,3 +248,17 @@ cd frontend && npm start
 # 或使用Docker Compose
 docker-compose up -d
 ```
+
+## 2026-05-26 比赛交付级改造
+- 创建新的交付改造计划，目标为 SQLite 持久化、History/Memory API、前端入口、报告与文档闭环。
+- 已确认仓库已有后端 harness、memory、logger、API、测试与前端 CRA 结构，需要基于现有结构接入而非重写。
+- 阶段 2 进展：新增 `backend/src/db/database.py`、`models.py`、`repositories.py`、`init_db.py`，使用 SQLAlchemy + SQLite，默认 `sqlite:///data/werewolf_arena.db`。
+- 验证：在 `backend` 下运行 `python3 -m src.db.init_db` 成功创建表。
+- 阶段 3 进展：`GameLogger._log` 已同步写入 `game_events`，并在 `game_start/game_end/phase_change` 更新 `games`。
+- 阶段 3 进展：新增 History API `/api/history/games`、`/api/history/games/{game_id}`、`/events`、`/decisions`，新增 Memory API 基础查询入口。
+- 验证：用 `GameLogger` 写入 `codex_test_db`，数据库返回 `finished`，事件包含 `game_created/speech/vote/game_over`。
+- 阶段 4 进展：`PersistentMemoryStore` 增加 DB 优先读写与 JSON 兼容导入；新增 `backend/scripts/import_memory_json_to_db.py`。
+- 阶段 4 进展：`MemoryRetriever` 记录 `retrieved/injected_to_prompt` usage，`AgentHarness` 将长期记忆和 RolePolicy 建议注入 prompt，并记录 `agent_decision/action_repair/action_fallback`。
+- 验证：写入 `agent_codex` self_lesson 后可从 `agent_memories` 查询到 `self_lesson`。
+- 阶段 5/6/7：前端新增 History / Agent Memory / Reports tab；批量评测生成 `reports/batch_{timestamp}_metrics.json` 与 `reports/batch_{timestamp}_report.md`；更新 README、DELIVERY_REPORT、database_design、API contract。
+- 验证结果：`cd backend && python -m src.db.init_db` 通过；`cd backend && python scripts/run_single_game.py --use-fake-llm --max-days 1` 通过；`cd backend && python scripts/run_batch_games.py --num-games 1 --max-workers 1 --max-days 1` 通过；`cd backend && python -m pytest -q` 280 passed, 1 skipped；`cd frontend && npm test -- --watchAll=false --runTestsByPath ...` 2 passed；`cd frontend && npm run build` 通过。

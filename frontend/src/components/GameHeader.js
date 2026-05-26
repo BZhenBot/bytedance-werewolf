@@ -1,9 +1,8 @@
-import { useState } from 'react';
-
 const phaseIcons = {
   night: '🌙',
   day: '☀️',
   vote: '🗳️',
+  hunter_shoot: '🔫',
   judgement: '⚖️',
   game_over: '🏆'
 };
@@ -12,6 +11,7 @@ const phaseNames = {
   night: '夜晚阶段',
   day: '白天发言',
   vote: '投票阶段',
+  hunter_shoot: '猎人开枪',
   judgement: '裁决阶段',
   game_over: '游戏结束'
 };
@@ -20,6 +20,7 @@ const phaseColors = {
   night: 'bg-indigo-600',
   day: 'bg-amber-500',
   vote: 'bg-red-600',
+  hunter_shoot: 'bg-orange-600',
   judgement: 'bg-purple-600',
   game_over: 'bg-yellow-500'
 };
@@ -36,13 +37,11 @@ export const GameHeader = ({
   viewMode,
   viewerId,
   onViewModeChange,
-  gameMode = 'ai',
   players
 }) => {
   const icon = phaseIcons[phase] || '❓';
   const name = phaseNames[phase] || '未知';
   const bgColor = phaseColors[phase] || 'bg-gray-600';
-  const modeText = gameMode === 'ai' ? 'AI 对战' : '人机混战';
 
   const getViewModeLabel = () => {
     switch (viewMode) {
@@ -55,6 +54,9 @@ export const GameHeader = ({
 
   const getPlayerOptions = () => {
     if (!players) return [];
+    if (Array.isArray(players)) {
+      return players.map(player => player.player_id || player.id).filter(Boolean);
+    }
     return Object.keys(players).sort();
   };
 

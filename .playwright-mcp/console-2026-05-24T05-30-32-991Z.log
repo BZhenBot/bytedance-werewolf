@@ -1,0 +1,10 @@
+[      42ms] [WARNING] cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation @ https://cdn.tailwindcss.com/:63
+[      67ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:3000/static/js/bundle.js:32306
+[  216641ms] [WARNING] WebSocket connection to 'ws://localhost:8000/ws/games/c1abc76d' failed: WebSocket is closed before the connection is established. @ http://localhost:3000/static/js/bundle.js:5369
+[  218857ms] [WARNING] WebSocket connection to 'ws://localhost:8000/ws/games/c1abc76d' failed: WebSocket is closed before the connection is established. @ http://localhost:3000/static/js/bundle.js:5369
+[  549320ms] [ERROR] Access to fetch at 'http://localhost:8000/api/games/c1abc76d/ai/act?player_id=player_5' from origin 'http://localhost:3000' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @ http://localhost:3000/:0
+[  549320ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:8000/api/games/c1abc76d/ai/act?player_id=player_5:0
+[  549321ms] [ERROR] Failed to AI act: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5294:72
+    at step (http://localhost:3000/static/js/bundle.js:428:17) @ http://localhost:3000/static/js/bundle.js:5298

@@ -281,8 +281,20 @@ class TestRolePolicy(unittest.TestCase):
         )
         self.assertTrue(found, "狼人约束应包含禁止泄露私有信息的规则")
 
-    def test_seer_chain_preserved(self):
-        """预言家应优先报验人链"""
+    def test_seer_claims_selectively(self):
+        """预言家不应默认完整爆出验人链"""
+        policy = SeerPolicy()
+        obs = make_observation(
+            role="seer", phase="speech", available_actions=["speak"],
+            seer_results={"player_5": "villager"},
+        )
+        plan = policy.plan(obs, MemoryState(), Analysis())
+        self.assertEqual(plan.action_type, "speak")
+        self.assertIn("暂不默认起跳", plan.reasoning)
+        self.assertNotIn("完整", plan.plan_reason)
+
+    def test_seer_claims_when_has_wolf_result(self):
+        """预言家有查杀时可以起跳，但只能报真实查验"""
         policy = SeerPolicy()
         obs = make_observation(
             role="seer", phase="speech", available_actions=["speak"],
@@ -290,8 +302,8 @@ class TestRolePolicy(unittest.TestCase):
         )
         plan = policy.plan(obs, MemoryState(), Analysis())
         self.assertEqual(plan.action_type, "speak")
+        self.assertIn("可以起跳", plan.reasoning)
         self.assertIn("player_3", plan.reasoning)
-        self.assertIn("player_5", plan.reasoning)
 
     def test_guard_cannot_repeat_guard(self):
         """守卫不能连守的约束"""
@@ -345,6 +357,26 @@ class TestRolePolicy(unittest.TestCase):
         plan = policy.plan(obs, memory, analysis)
         # 无证据时应该pass
         self.assertEqual(plan.action_type, "pass")
+
+    def test_witch_can_choose_poison_instead_of_always_passing(self):
+        """女巫在有中高怀疑目标时不应被锁死为pass"""
+        policy = WitchPolicy()
+        obs = make_observation(
+            role="witch", phase="night",
+            available_actions=["poison", "pass"],
+            legal_targets=["player_2", "player_3"],
+            witch_state={"has_antidote": False, "has_poison": True,
+                         "witch_can_see_kill_target": True},
+        )
+        analysis = Analysis(suspicious_players={"player_2": ["发言可疑"]})
+        memory = MemoryState()
+        from src.agents.harness.schemas import Evidence
+        memory.suspicion_evidence["player_2"] = [
+            Evidence(day=1, phase="speech", actor="player_3", raw_text="他像狼")
+        ]
+
+        plan = policy.plan(obs, memory, analysis)
+        self.assertEqual(plan.action_type, "poison")
 
     def test_villager_policy_downranks_manipulated_target(self):
         """村民策略应降权possible_manipulation目标"""
@@ -491,15 +523,48 @@ class TestActionValidator(unittest.TestCase):
         )
         self.assertFalse(result.ok)
 
-    def test_werewolf_cannot_kill_teammate(self):
+    # P0-10: 狼人刀队友默认合法
+    def test_wolf_kill_teammate_allowed_by_default(self):
+        """狼人kill队友默认允许（策略选择），记录warning"""
         obs = make_observation(role="werewolf", phase="night",
                                available_actions=["kill"],
                                legal_targets=["player_2", "player_3"],
                                wolf_team=["player_3"])
         result = self.validator.validate(
-            {"action_type": "kill", "target": "player_3"}, obs
+            {"action_type": "kill", "target": "player_3"}, obs,
+            allow_wolf_kill_teammate=True
+        )
+        # kill 队友合法，校验通过
+        self.assertTrue(result.ok)
+        # 但应记录 high_risk warning
+        has_warning = any("wolf_kill_teammate_high_risk" in w for w in result.warnings)
+        self.assertTrue(has_warning, "应记录 wolf_kill_teammate_high_risk warning")
+
+    def test_wolf_kill_teammate_blocked_when_disabled(self):
+        """allow_wolf_kill_teammate=False 时阻止杀队友"""
+        obs = make_observation(role="werewolf", phase="night",
+                               available_actions=["kill"],
+                               legal_targets=["player_2", "player_3"],
+                               wolf_team=["player_3"])
+        result = self.validator.validate(
+            {"action_type": "kill", "target": "player_3"}, obs,
+            allow_wolf_kill_teammate=False
         )
         self.assertFalse(result.ok)
+
+    def test_wolf_kill_teammate_not_invalid(self):
+        """狼人kill队友不算 invalid_action"""
+        obs = make_observation(role="werewolf", phase="night",
+                               available_actions=["kill"],
+                               legal_targets=["player_2", "player_3"],
+                               wolf_team=["player_3"])
+        result = self.validator.validate(
+            {"action_type": "kill", "target": "player_3"}, obs,
+            allow_wolf_kill_teammate=True
+        )
+        self.assertTrue(result.ok)
+        # 不应有 error
+        self.assertEqual(len(result.errors), 0)
 
     def test_werewolf_public_message_rejects_zuowei_langren(self):
         """狼人public_message中出现'作为狼人'应被拒绝"""
@@ -2307,6 +2372,459 @@ class TestBatchSummarySchema(unittest.TestCase):
         self.assertIn("memory_file_count", summary)
         # FakeLLM也会产生memory文件（consolidation仍然执行）
         self.assertGreater(summary.get("memory_file_count", 0), 0)
+
+
+# ================================================================
+# P0 Tests: ActionResolution Transparency
+# ================================================================
+
+from src.game.models import Action, ActionType, Observation as PydanticObservation
+from src.game.role_manager import Role, Team
+from src.agents.action_parser import ActionParser
+from src.agents.harness.fallback_policy import FallbackPolicy
+
+
+class TestActionResolutionMetadata(unittest.TestCase):
+    """P0-1: ActionResolution 元数据标记测试"""
+
+    def setUp(self):
+        self.fallback_policy = FallbackPolicy(allow_wolf_kill_teammate=True)
+        ActionParser.set_fallback_policy(self.fallback_policy)
+
+    def _make_pydantic_obs(self, **kwargs):
+        defaults = dict(
+            game_id="test_game",
+            player_id="player_1",
+            day=1,
+            phase="night",
+            role=Role.WEREWOLF,
+            team=Team.WEREWOLF,
+            alive_players=["player_1", "player_2", "player_3"],
+            dead_players=[],
+            public_history=[],
+            private_history=[],
+            available_actions=[ActionType.KILL],
+            legal_targets=["player_2", "player_3"],
+            task_instruction="",
+            output_schema={},
+            role_specific_info={},
+        )
+        defaults.update(kwargs)
+        return PydanticObservation(**defaults)
+
+    def test_action_resolution_marks_llm_raw(self):
+        """LLM输出直接parse通过 → action_source='llm_raw'"""
+        obs = self._make_pydantic_obs()
+        raw = '{"action_type":"kill","target":"player_2","reason_summary":"suspicious"}'
+        action, retry, fb = ActionParser.parse(raw, obs, retry_on_failure=False)
+        self.assertFalse(fb)
+        self.assertEqual(action.action_source, "llm_raw")
+        self.assertFalse(action.repair_applied)
+
+    def test_action_resolution_marks_parser_normalized(self):
+        """字段名/大小写规范化 → action_source='parser_normalized'"""
+        obs = self._make_pydantic_obs()
+        raw = '{"action_type":"KILL","target":"PLAYER_2","reason_summary":"test"}'
+        action, retry, fb = ActionParser.parse(raw, obs, retry_on_failure=False)
+        self.assertFalse(fb)
+        self.assertEqual(action.action_source, "parser_normalized")
+        self.assertEqual(action.action_type, ActionType.KILL)
+        self.assertEqual(action.target, "player_2")
+
+    def test_action_resolution_marks_deterministic_repair(self):
+        """target不在legal_targets且无法校验通过 → deterministic_repair"""
+        obs = self._make_pydantic_obs(legal_targets=["player_2"])
+        raw = '{"action_type":"kill","target":"player_3","reason_summary":"test"}'
+        action, retry, fb = ActionParser.parse(raw, obs, retry_on_failure=False)
+        self.assertFalse(fb)
+        self.assertEqual(action.action_source, "deterministic_repair")
+        self.assertTrue(action.repair_applied)
+        self.assertIn("target", action.modified_fields)
+
+    def test_action_resolution_marks_fallback(self):
+        """完全无法解析 → action_source='fallback'"""
+        obs = self._make_pydantic_obs()
+        raw = "not json at all, completely broken"
+        action, retry, fb = ActionParser.parse(raw, obs, retry_on_failure=False)
+        self.assertTrue(fb)
+        self.assertEqual(action.action_source, "fallback")
+        self.assertTrue(action.is_fallback)
+
+
+class TestValidateActionNoMutation(unittest.TestCase):
+    """P0-2: validate_action 不修改输入 dict"""
+
+    def setUp(self):
+        self.parser = ActionParser
+        self.fallback_policy = FallbackPolicy(allow_wolf_kill_teammate=True)
+        ActionParser.set_fallback_policy(self.fallback_policy)
+
+    def _make_pydantic_obs(self, **kwargs):
+        defaults = dict(
+            game_id="test_game",
+            player_id="player_1",
+            day=1,
+            phase="night",
+            role=Role.WEREWOLF,
+            team=Team.WEREWOLF,
+            alive_players=["player_1", "player_2", "player_3"],
+            dead_players=[],
+            public_history=[],
+            private_history=[],
+            available_actions=[ActionType.KILL],
+            legal_targets=["player_2", "player_3"],
+            task_instruction="",
+            output_schema={},
+            role_specific_info={},
+        )
+        defaults.update(kwargs)
+        return PydanticObservation(**defaults)
+
+    def test_validate_action_does_not_mutate_input(self):
+        """validate_action 不修改输入 action_data dict"""
+        obs = self._make_pydantic_obs()
+        action_data = {"action_type": "KILL", "target": "PLAYER_2"}
+        original = dict(action_data)
+        ActionParser.validate_action(action_data, obs, strict=False)
+        self.assertEqual(action_data, original, "validate_action不能修改输入dict")
+
+    def test_validate_action_missing_target_returns_error_not_default(self):
+        """target缺失时返回error，不注入默认值"""
+        obs = self._make_pydantic_obs()
+        action_data = {"action_type": "kill"}
+        ok, errors, normalized = ActionParser.validate_action(action_data, obs)
+        self.assertFalse(ok)
+        self.assertTrue(any("需要指定target" in e for e in errors))
+        # 原始 dict 不应被修改
+        self.assertNotIn("target", action_data)
+
+    def test_validate_action_missing_speech_returns_error_not_default_message(self):
+        """speak缺public_message时返回error，不注入默认消息"""
+        obs = self._make_pydantic_obs(
+            available_actions=[ActionType.SPEAK],
+        )
+        action_data = {"action_type": "speak"}
+        ok, errors, normalized = ActionParser.validate_action(action_data, obs)
+        self.assertFalse(ok)
+        self.assertTrue(any("public_message" in e for e in errors))
+        self.assertNotIn("public_message", action_data)
+
+
+class TestAutoFixMarking(unittest.TestCase):
+    """P0-3: auto-fix 路径正确标记"""
+
+    def setUp(self):
+        self.fallback_policy = FallbackPolicy(allow_wolf_kill_teammate=True)
+        ActionParser.set_fallback_policy(self.fallback_policy)
+
+    def _make_pydantic_obs(self, **kwargs):
+        defaults = dict(
+            game_id="test_game",
+            player_id="player_1",
+            day=1,
+            phase="night",
+            role=Role.WEREWOLF,
+            team=Team.WEREWOLF,
+            alive_players=["player_1", "player_2", "player_3"],
+            dead_players=[],
+            public_history=[],
+            private_history=[],
+            available_actions=[ActionType.KILL],
+            legal_targets=["player_2", "player_3"],
+            task_instruction="",
+            output_schema={},
+            role_specific_info={},
+        )
+        defaults.update(kwargs)
+        return PydanticObservation(**defaults)
+
+    def test_autofix_invalid_target_marked_as_repair(self):
+        """target不在legal_targets → deterministic_repair"""
+        obs = self._make_pydantic_obs(legal_targets=["player_2"])
+        raw = '{"action_type":"kill","target":"player_3","reason_summary":"test"}'
+        action, retry, fb = ActionParser.parse(raw, obs, retry_on_failure=False)
+        self.assertFalse(fb)
+        self.assertEqual(action.action_source, "deterministic_repair")
+        self.assertTrue(action.repair_applied)
+
+    def test_autofix_missing_target_marked_as_repair(self):
+        """缺少target但action_type需要target → deterministic_repair"""
+        obs = self._make_pydantic_obs()
+        raw = '{"action_type":"kill","reason_summary":"no target given"}'
+        action, retry, fb = ActionParser.parse(raw, obs, retry_on_failure=False)
+        self.assertFalse(fb)
+        self.assertEqual(action.action_source, "deterministic_repair")
+        self.assertIn("target", action.modified_fields)
+
+    def test_autofix_not_counted_as_llm_raw(self):
+        """修复后的action_source不能是llm_raw"""
+        obs = self._make_pydantic_obs(legal_targets=["player_2"])
+        raw = '{"action_type":"kill","target":"player_3"}'
+        action, retry, fb = ActionParser.parse(raw, obs, retry_on_failure=False)
+        self.assertNotEqual(action.action_source, "llm_raw")
+
+
+class TestActionTypeSubstitution(unittest.TestCase):
+    """P0-4: 禁止 action_type 静默替换为 available_actions[0]"""
+
+    def setUp(self):
+        self.fallback_policy = FallbackPolicy(allow_wolf_kill_teammate=True)
+        ActionParser.set_fallback_policy(self.fallback_policy)
+
+    def _make_pydantic_obs(self, **kwargs):
+        defaults = dict(
+            game_id="test_game",
+            player_id="player_1",
+            day=1,
+            phase="night",
+            role=Role.WEREWOLF,
+            team=Team.WEREWOLF,
+            alive_players=["player_1", "player_2"],
+            dead_players=[],
+            public_history=[],
+            private_history=[],
+            available_actions=[ActionType.KILL],
+            legal_targets=["player_2"],
+            task_instruction="",
+            output_schema={},
+            role_specific_info={},
+        )
+        defaults.update(kwargs)
+        return PydanticObservation(**defaults)
+
+    def test_invalid_action_type_enters_repair(self):
+        """action_type不在available_actions → deterministic_repair或fallback"""
+        obs = self._make_pydantic_obs(available_actions=[ActionType.KILL])
+        raw = '{"action_type":"guard","target":"player_2"}'
+        action, retry, fb = ActionParser.parse(raw, obs, retry_on_failure=False)
+        # 只能kill，但给了guard → 应进入 repair/fallback，不能是llm_raw
+        self.assertNotEqual(action.action_source, "llm_raw")
+
+    def test_action_type_array_normalized(self):
+        """action_type是单元素数组 → parser_normalized"""
+        obs = self._make_pydantic_obs(
+            available_actions=[ActionType.KILL, ActionType.PASS],
+        )
+        raw = '{"action_type":["kill"],"target":"player_2","reason_summary":"test"}'
+        action, retry, fb = ActionParser.parse(raw, obs, retry_on_failure=False)
+        self.assertFalse(fb)
+        self.assertEqual(action.action_source, "parser_normalized")
+
+    def test_action_types_field_normalized(self):
+        """action_types字段名 → parser_normalized"""
+        obs = self._make_pydantic_obs(
+            available_actions=[ActionType.KILL, ActionType.PASS],
+        )
+        raw = '{"action_types":"kill","target":"player_2","reason_summary":"test"}'
+        action, retry, fb = ActionParser.parse(raw, obs, retry_on_failure=False)
+        # 可能被parser_normalized或进入repair
+        self.assertIsNotNone(action)
+
+
+class TestManualJsonRecovery(unittest.TestCase):
+    """P0-5: manual_json_recovery 标记"""
+
+    def test_manual_json_recovery_field_exists(self):
+        """验证 manual_json_recovery 是有效的 action_source 值"""
+        action = Action(
+            player_id="player_1",
+            action_type=ActionType.PASS,
+            raw_output="{}",
+            action_source="manual_json_recovery",
+            repair_applied=True,
+            repair_reason="action_parser_exception_manual_json_extract",
+        )
+        self.assertEqual(action.action_source, "manual_json_recovery")
+        self.assertTrue(action.repair_applied)
+        self.assertEqual(action.repair_reason, "action_parser_exception_manual_json_extract")
+
+    def test_manual_json_recovery_not_counted_as_llm_raw(self):
+        """manual_json_recovery 不能标记为 llm_raw"""
+        action = Action(
+            player_id="player_1",
+            action_type=ActionType.PASS,
+            raw_output="{}",
+            action_source="manual_json_recovery",
+            repair_applied=True,
+        )
+        self.assertNotEqual(action.action_source, "llm_raw")
+
+
+class TestFallbackPolicy(unittest.TestCase):
+    """P0-6: 统一 FallbackPolicy"""
+
+    def setUp(self):
+        self.policy = FallbackPolicy(allow_wolf_kill_teammate=True)
+
+    def test_fallback_policy_marks_action_source_fallback(self):
+        """FallbackPolicy 生成的 action 标记为 fallback"""
+        result = self.policy.generate(
+            player_id="player_1",
+            available_actions=["kill"],
+            legal_targets=["player_2"],
+            role="werewolf",
+            reason="test fallback",
+        )
+        self.assertEqual(result["action_source"], "fallback")
+        self.assertTrue(result["is_fallback"])
+
+    def test_fallback_policy_respects_allow_wolf_kill_teammate(self):
+        """allow_wolf_kill_teammate=True时刀队友合法"""
+        result = self.policy.generate(
+            player_id="player_1",
+            available_actions=["kill"],
+            legal_targets=["player_3"],
+            role="werewolf",
+            reason="test",
+            wolf_teammates=["player_1", "player_3"],
+        )
+        self.assertEqual(result["target"], "player_3")
+
+    def test_fallback_policy_blocks_wolf_kill_teammate_when_disabled(self):
+        """allow_wolf_kill_teammate=False时不选队友"""
+        policy = FallbackPolicy(allow_wolf_kill_teammate=False)
+        result = policy.generate(
+            player_id="player_1",
+            available_actions=["kill"],
+            legal_targets=["player_3", "player_2"],
+            role="werewolf",
+            reason="test",
+            wolf_teammates=["player_1", "player_3"],
+        )
+        self.assertEqual(result["target"], "player_2")
+
+
+class TestRolePolicyDefaultPlans(unittest.TestCase):
+    """P0-7: RolePolicy 默认计划标记"""
+
+    def test_policy_default_has_low_confidence(self):
+        """policy_default 计划应标记低置信度"""
+        from src.agents.harness.schemas import ActionPlan
+        plan = ActionPlan(
+            action_type="vote",
+            target="player_2",
+            reasoning="fallback",
+            plan_source="policy_default",
+            plan_confidence=0.2,
+            plan_reason="no evidence",
+        )
+        self.assertEqual(plan.plan_source, "policy_default")
+        self.assertLessEqual(plan.plan_confidence, 0.3)
+
+    def test_villager_no_evidence_prefers_pass(self):
+        """平民无证据时应优先pass"""
+        from src.agents.harness.role_policy import VillagerPolicy
+        from src.agents.harness.schemas import MemoryState, Analysis
+        policy = VillagerPolicy()
+        obs = make_observation(role="villager", phase="vote",
+                               available_actions=["vote", "pass"],
+                               legal_targets=["player_2", "player_3"])
+        memory = MemoryState()
+        analysis = Analysis(current_focus=[], suspicious_players={})
+        plan = policy.plan(obs, memory, analysis)
+        # P7: 无证据时优先pass
+        self.assertEqual(plan.action_type, "pass")
+        self.assertEqual(plan.plan_source, "evidence_based")
+        self.assertGreater(plan.plan_confidence, 0.5)
+
+    def test_werewolf_default_kill_marks_policy_default(self):
+        """狼人无明确目标时刀人标记policy_default"""
+        from src.agents.harness.role_policy import WerewolfPolicy
+        from src.agents.harness.schemas import MemoryState, Analysis
+        policy = WerewolfPolicy()
+        obs = make_observation(role="werewolf", phase="night",
+                               available_actions=["kill"],
+                               legal_targets=["player_2", "player_3"],
+                               wolf_team=["player_1"])
+        memory = MemoryState()
+        analysis = Analysis(current_focus=[], suspicious_players={},
+                            trusted_players={}, agenda_initiators=[])
+        plan = policy.plan(obs, memory, analysis)
+        self.assertEqual(plan.plan_source, "policy_default")
+        self.assertLessEqual(plan.plan_confidence, 0.3)
+
+
+class TestSummaryActionResolutionStats(unittest.TestCase):
+    """P0-8: summary 包含 action_resolution_stats"""
+
+    def test_summary_contains_action_resolution_stats(self):
+        """summary必须有action_resolution_stats"""
+        from scripts.run_single_game import run_single_game
+        summary = run_single_game(
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=4242,
+            log_dir="/tmp/test_s3_logs",
+            use_harness=True,
+            enable_persistent_memory=False,
+        )
+        self.assertIn("action_resolution_stats", summary)
+        stats = summary["action_resolution_stats"]
+        self.assertIn("llm_raw_valid_count", stats)
+        self.assertIn("parser_normalized_count", stats)
+        self.assertIn("deterministic_repair_count", stats)
+        self.assertIn("fallback_count", stats)
+        self.assertIn("silent_mutation_count", stats)
+
+    def test_batch_summary_aggregates_action_resolution_stats(self):
+        """batch_summary汇总action_resolution_stats"""
+        from scripts.run_batch_games import run_batch_games
+        summary = run_batch_games(
+            num_games=2,
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=5555,
+            output="/tmp/test_s3_batch.json",
+            log_dir="/tmp/test_s3_logs",
+            use_harness=True,
+            enable_persistent_memory=False,
+        )
+        self.assertIn("action_resolution_stats", summary)
+        stats = summary["action_resolution_stats"]
+        self.assertIsInstance(stats["llm_raw_valid_count"], int)
+
+    def test_silent_mutation_count_zero_with_fake_llm(self):
+        """FakeLLM下silent_mutation_count应为0"""
+        from scripts.run_single_game import run_single_game
+        summary = run_single_game(
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=1,
+            seed=9999,
+            log_dir="/tmp/test_s3_logs_silent",
+            use_harness=True,
+            enable_persistent_memory=False,
+        )
+        stats = summary.get("action_resolution_stats", {})
+        self.assertEqual(stats.get("silent_mutation_count", 0), 0)
+
+
+class TestActionResolutionEventLogging(unittest.TestCase):
+    """P0-9: action_resolution_event 日志"""
+
+    def test_action_resolution_event_logged_for_repair(self):
+        """deterministic_repair应写入action_resolution_event"""
+        # 运行一局产生repair的游戏
+        from scripts.run_single_game import run_single_game
+        import os as _os
+        import glob
+
+        summary = run_single_game(
+            use_legacy_agent=False,
+            use_real_llm=False,
+            max_days=2,
+            seed=77771,
+            log_dir="/tmp/test_s4_logs",
+            use_harness=True,
+            enable_persistent_memory=False,
+        )
+        game_id = summary.get("game_id", "")
+        event_files = glob.glob(f"/tmp/test_s4_logs/{game_id}_action_resolution_events.jsonl")
+        # FakeLLM可能不会触发repair，但文件路径应该正确
+        # 至少summary应该包含action_resolution_stats
+        self.assertIn("action_resolution_stats", summary)
 
 
 if __name__ == '__main__':

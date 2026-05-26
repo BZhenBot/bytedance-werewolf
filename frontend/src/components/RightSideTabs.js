@@ -3,6 +3,8 @@ import { ControlPanel } from './ControlPanel';
 import { AgentReasoningPanel } from './AgentReasoningPanel';
 import { VoteStatsPanel } from './VoteStatsPanel';
 import { DebugLogPanel } from './DebugLogPanel';
+import PredictionPanel from './PredictionPanel';
+import GameSummaryPanel from './GameSummaryPanel';
 
 export const RightSideTabs = ({ 
   gameState, 
@@ -15,16 +17,29 @@ export const RightSideTabs = ({
   onAiAct, 
   onAiSpeak, 
   onAiVote,
+  onAiActAll,
+  onAiSpeakAll,
+  onAiVoteAll,
+  onAbstainAll,
   onAutoPlay,
-  onResetGame
+  onResetGame,
+  onRestartGame,
+  onSpeedChange,
+  manualRun
 }) => {
   const [activeTab, setActiveTab] = useState('control');
+  const canShowSummary = !!(gameState?.game_over || gameState?.summary);
 
   const tabs = [
     { id: 'control', label: '操作', icon: '🎛️' },
+    { id: 'prediction', label: '预测', icon: '🎯' },
     { id: 'reasoning', label: '推理', icon: '🧠' },
     { id: 'voting', label: '投票', icon: '📊' }
   ];
+
+  if (canShowSummary) {
+    tabs.splice(2, 0, { id: 'summary', label: '战报', icon: '📜' });
+  }
 
   if (debugMode) {
     tabs.push({ id: 'debug', label: '调试', icon: '🔧' });
@@ -62,8 +77,15 @@ export const RightSideTabs = ({
             onAiAct={onAiAct}
             onAiSpeak={onAiSpeak}
             onAiVote={onAiVote}
+            onAiActAll={onAiActAll}
+            onAiSpeakAll={onAiSpeakAll}
+            onAiVoteAll={onAiVoteAll}
+            onAbstainAll={onAbstainAll}
             onAutoPlay={onAutoPlay}
             onResetGame={onResetGame}
+            onRestartGame={onRestartGame}
+            onSpeedChange={onSpeedChange}
+            manualRun={manualRun}
           />
         )}
 
@@ -72,6 +94,14 @@ export const RightSideTabs = ({
             gameState={gameState} 
             viewMode={viewMode} 
           />
+        )}
+
+        {activeTab === 'prediction' && (
+          <PredictionPanel gameState={gameState} />
+        )}
+
+        {activeTab === 'summary' && canShowSummary && (
+          <GameSummaryPanel gameState={gameState} />
         )}
 
         {activeTab === 'voting' && (

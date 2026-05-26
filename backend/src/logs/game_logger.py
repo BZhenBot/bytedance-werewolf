@@ -4,6 +4,17 @@ from ..game.role_manager import Role
 from ..game.phase_manager import GamePhase, NightPhase
 import json
 import os
+import logging
+
+from ..db.repositories import (
+    GameEventRepository,
+    GameRepository,
+    extract_event_fields,
+    safe_db_write,
+)
+
+
+logger = logging.getLogger(__name__)
 
 
 class DateTimeEncoder(json.JSONEncoder):
@@ -31,6 +42,58 @@ class GameLogger:
         if game_id not in self.logs:
             self.logs[game_id] = []
         self.logs[game_id].append(entry)
+        self._persist_entry(game_id, entry)
+
+    def _persist_entry(self, game_id: str, entry: Dict) -> None:
+        if not game_id or game_id == "global":
+            return
+
+        def write(db):
+            game_repo = GameRepository(db)
+            event_repo = GameEventRepository(db)
+            game = game_repo.get_game(game_id)
+            if not game:
+                game_repo.create_game(
+                    game_id=game_id,
+                    player_count=len(entry.get("player_ids", [])),
+                    status="running",
+                    current_day=entry.get("day") or entry.get("day_count") or 1,
+                    current_phase=str(entry.get("phase") or "unknown"),
+                    config={"created_by": "game_logger"},
+                )
+
+            fields = extract_event_fields(entry)
+            event_repo.append_event(game_id=game_id, **fields)
+
+            event_type = fields["event_type"]
+            if event_type == "game_created":
+                game = game_repo.get_game(game_id)
+                if game:
+                    game.player_count = len(entry.get("player_ids", [])) or game.player_count
+                game_repo.update_game_status(
+                    game_id=game_id,
+                    status="running",
+                    current_day=fields.get("day") or 1,
+                    current_phase=fields.get("phase") or "night",
+                )
+            elif event_type == "phase_changed":
+                game_repo.update_game_status(
+                    game_id=game_id,
+                    status="running",
+                    current_day=fields.get("day"),
+                    current_phase=fields.get("phase"),
+                )
+            elif event_type == "game_over":
+                game_repo.update_game_status(
+                    game_id=game_id,
+                    status="finished",
+                    winner=entry.get("winner"),
+                    win_reason=entry.get("reason") or entry.get("win_reason"),
+                    summary=entry,
+                    ended_at=datetime.utcnow(),
+                )
+
+        safe_db_write(write)
     
     def log_game_start(self, game_id: str, player_ids: list, role_assignments: Dict[str, Role]) -> None:
         entry = self._create_log_entry(
@@ -139,7 +202,8 @@ class GameLogger:
             'player_eliminated',
             game_id=game_id,
             player_id=player_id,
-            elimination_type=elimination_type
+            elimination_type=elimination_type,
+            death_cause=elimination_type
         )
         self._log(game_id, entry)
         
@@ -262,29 +326,47 @@ class GameLogger:
         self._log(game_id, entry)
         self._write_log_file(game_id)
     
-    def log_vote(self, game_id: str, voter_id: str, target_id: str) -> None:
+    def log_vote(self, game_id: str, voter_id: str, target_id: Optional[str], is_abstain: bool = False) -> None:
         entry = self._create_log_entry(
             'vote',
             game_id=game_id,
             voter_id=voter_id,
-            target_id=target_id
+            target_id=target_id,
+            is_abstain=is_abstain
         )
         self._log(game_id, entry)
     
-    def log_vote_tie(self, game_id: str, candidates: list) -> None:
+    def log_vote_tie(self, game_id: str, candidates: list, vote_counts: Optional[Dict[str, int]] = None,
+                     abstain_count: int = 0) -> None:
         entry = self._create_log_entry(
             'vote_tie',
             game_id=game_id,
-            candidates=candidates
+            candidates=candidates,
+            vote_counts=vote_counts or {},
+            abstain_count=abstain_count
+        )
+        self._log(game_id, entry)
+
+    def log_vote_result(self, game_id: str, vote_counts: Dict[str, int], abstain_count: int,
+                        eliminated: Optional[str], result_type: str, top_candidates: Optional[List[str]] = None) -> None:
+        entry = self._create_log_entry(
+            'vote_result',
+            game_id=game_id,
+            vote_counts=vote_counts,
+            abstain_count=abstain_count,
+            eliminated=eliminated,
+            result_type=result_type,
+            top_candidates=top_candidates or []
         )
         self._log(game_id, entry)
     
-    def log_hunter_shoot(self, game_id: str, shooter_id: str, target_id: str) -> None:
+    def log_hunter_shoot(self, game_id: str, shooter_id: str, target_id: Optional[str], is_pass: bool = False) -> None:
         entry = self._create_log_entry(
             'hunter_shoot',
             game_id=game_id,
             shooter_id=shooter_id,
-            target_id=target_id
+            target_id=target_id,
+            is_pass=is_pass
         )
         self._log(game_id, entry)
     
@@ -403,11 +485,21 @@ class GameLogger:
         
         event_type: phase_change, player_action, vote, death, night_resolve, game_end, llm_io, fallback_action, error
         """
+        if isinstance(player_id, dict) and payload is None:
+            legacy_game_id = event_type
+            legacy_event_type = game_id
+            payload = player_id
+            event_type = legacy_event_type
+            game_id = legacy_game_id
+            player_id = payload.get("player_id") or payload.get("actor_id") or payload.get("wolf_id")
+
+        phase_value = phase.value if hasattr(phase, "value") else phase
+
         entry = self._create_log_entry(
             event_type,
             game_id=game_id,
             player_id=player_id,
-            phase=phase.value if phase else None,
+            phase=phase_value,
             day=day,
             payload=payload,
             visibility=visibility,

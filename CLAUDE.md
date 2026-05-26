@@ -106,3 +106,50 @@ React 18 + Tailwind CSS，核心组件：`GameHeader`、`PlayerPanel`、`GameEve
 - `LLM_BASE_URL` — API 地址（如 `https://api.deepseek.com/v1`）
 - `LLM_MODEL` — 模型名（如 `deepseek-chat`）
 - 不配置则自动使用 FakeLLM 模式
+
+## 工作流程约束
+
+### 任务开始前
+
+1. 阅读顺序：`AGENTS.md` → `shared/api-contract.md` → 相关源码 → 相关测试
+2. 修改代码前必须先制定小计划（口头简述即可，复杂任务使用 plan 模式）
+3. 不允许大规模重写已有项目
+4. 优先做适配层，不直接推翻现有结构
+
+### 修改 API 时必须同步更新
+
+- 后端 schema / route
+- `shared/api-contract.md`
+- 前端 TypeScript 类型（或 JS 中的接口注释）
+- 相关测试
+
+### 完成任务后必须输出
+
+- 修改文件清单
+- 测试结果
+- 启动方式
+- 验收步骤
+- 剩余风险
+
+## 协同开发快捷命令
+
+```bash
+# 本地开发（推荐）
+make install     # 安装所有依赖
+make dev         # 同时启动前后端（需两个终端或 tmux）
+make backend     # 仅启动后端
+make frontend    # 仅启动前端
+make test        # 运行后端测试
+make build       # 前端构建
+
+# Docker 部署（可选）
+docker-compose up -d
+```
+
+## 项目约束
+
+- `AGENTS.md` 定义了所有 agent 必须遵守的硬规则
+- `shared/api-contract.md` 是前后端接口的唯一真相源
+- 环境变量密钥严禁提交，`.env` 已在 `.gitignore` 中
+- 所有 fallback 行为必须显式记录
+- Mock 模式必须通过环境变量显式开启（`REACT_APP_USE_MOCK=true`），UI 中标记

@@ -1,0 +1,148 @@
+- generic [ref=e5]:
+  - generic [ref=e39]:
+    - generic [ref=e40]:
+      - generic [ref=e41]:
+        - generic [ref=e42]: 🌙
+        - generic [ref=e43]:
+          - heading "狼人杀 Multi-Agent Arena" [level=1] [ref=e44]
+          - generic [ref=e45]:
+            - generic [ref=e46]: 🎮
+            - generic [ref=e47]: "Game ID:"
+            - generic [ref=e48]: 937a5b08
+      - generic [ref=e49]:
+        - generic [ref=e50]: 第 1 天
+        - generic [ref=e51]: 夜晚阶段
+        - generic [ref=e52]: 12/0存活
+        - generic [ref=e53]: 0死亡
+      - generic [ref=e54]:
+        - generic [ref=e57]: 实时
+        - generic [ref=e58]:
+          - button "👥 公众" [ref=e59] [cursor=pointer]
+          - button "👤 玩家" [ref=e60] [cursor=pointer]
+          - button "🔧 调试" [ref=e61] [cursor=pointer]
+    - generic [ref=e62]:
+      - generic [ref=e63]: "当前视角:"
+      - generic [ref=e64]: 👥 公众视角
+      - generic [ref=e65]: (无隐藏身份信息)
+  - generic [ref=e66]:
+    - generic [ref=e67]:
+      - generic [ref=e68]:
+        - generic [ref=e69]:
+          - heading "👥 玩家列表" [level=2] [ref=e70]:
+            - generic [ref=e71]: 👥
+            - text: 玩家列表
+          - generic [ref=e72]:
+            - generic [ref=e75]: "狼: 0"
+            - generic [ref=e78]: "好: 0"
+        - generic [ref=e79]:
+          - heading "🐺 狼人阵营 (0)" [level=3] [ref=e81]:
+            - generic [ref=e82]: 🐺
+            - text: 狼人阵营 (0)
+          - heading "🔮 好人阵营 (0)" [level=3] [ref=e84]:
+            - generic [ref=e85]: 🔮
+            - text: 好人阵营 (0)
+      - generic [ref=e86]:
+        - generic [ref=e87]:
+          - heading "📊 阶段进度" [level=2] [ref=e88]:
+            - generic [ref=e89]: 📊
+            - text: 阶段进度
+          - generic [ref=e90]: 夜晚阶段
+        - generic [ref=e91]:
+          - generic [ref=e92]:
+            - generic [ref=e93]: 🐺
+            - generic [ref=e94]: 狼人行动
+          - generic [ref=e96]:
+            - generic [ref=e97]: 🔮
+            - generic [ref=e98]: 预言家行动
+          - generic [ref=e99]:
+            - generic [ref=e100]: 🧙
+            - generic [ref=e101]: 女巫行动
+          - generic [ref=e102]:
+            - generic [ref=e103]: 🛡️
+            - generic [ref=e104]: 守卫行动
+          - generic [ref=e105]:
+            - generic [ref=e106]: 🌙
+            - generic [ref=e107]: 夜晚结算
+          - generic [ref=e108]:
+            - generic [ref=e109]: 💬
+            - generic [ref=e110]: 白天发言
+          - generic [ref=e111]:
+            - generic [ref=e112]: 🗳️
+            - generic [ref=e113]: 投票阶段
+          - generic [ref=e114]:
+            - generic [ref=e115]: ⚖️
+            - generic [ref=e116]: 裁决阶段
+    - generic [ref=e117]:
+      - generic [ref=e118]:
+        - heading "💬 公开发言流 🌙 夜晚阶段" [level=2] [ref=e119]:
+          - generic [ref=e120]: 💬
+          - text: 公开发言流
+          - generic [ref=e121]: 🌙 夜晚阶段
+        - generic [ref=e122]:
+          - generic [ref=e123]: 🌙
+          - heading "夜晚阶段" [level=3] [ref=e124]
+          - paragraph [ref=e125]: 现在是夜晚，所有玩家闭眼，各职业单独行动
+      - generic [ref=e127]:
+        - generic [ref=e128]:
+          - heading "📜 游戏事件" [level=2] [ref=e129]:
+            - generic [ref=e130]: 📜
+            - text: 游戏事件
+          - generic [ref=e131]: 3 条
+        - generic [ref=e132]:
+          - generic [ref=e134]:
+            - generic [ref=e135]: 📝
+            - generic [ref=e136]:
+              - generic [ref=e138]: 13:14:39
+              - paragraph [ref=e139]: "{\"game_id\":\"937a5b08\",\"day\":1,\"phase\":\"night\",\"alive_players\":[\"player_1\",\"player_2\",\"player_3\",\"player_4\",\"player_5\",\"player_6\",\"player_7\",\"player_8\",\"player_9\",\"player_10\",\"player_11\",\"player_12\"],\"dead_players\":[],\"public_history\":[],\"subphase\":\"werewolf_action\",\"day_count\":1,\"vote_results\":{},\"winner\":null}"
+          - generic [ref=e141]:
+            - generic [ref=e142]: 📝
+            - generic [ref=e143]:
+              - generic [ref=e145]: "--:--:--"
+              - paragraph [ref=e146]: "{\"message\":\"已订阅游戏状态更新\",\"view_mode\":\"public\"}"
+          - generic [ref=e148]:
+            - generic [ref=e149]: 📝
+            - generic [ref=e150]:
+              - generic [ref=e152]: 13:14:39
+              - paragraph [ref=e153]: "{\"game_id\":\"937a5b08\",\"day\":1,\"phase\":\"night\",\"alive_players\":[\"player_1\",\"player_2\",\"player_3\",\"player_4\",\"player_5\",\"player_6\",\"player_7\",\"player_8\",\"player_9\",\"player_10\",\"player_11\",\"player_12\"],\"dead_players\":[],\"public_history\":[],\"subphase\":\"werewolf_action\",\"day_count\":1,\"vote_results\":{},\"winner\":null}"
+    - generic [ref=e155]:
+      - generic [ref=e156]:
+        - button "🎛️ 操作" [ref=e157] [cursor=pointer]:
+          - generic [ref=e158]: 🎛️
+          - generic [ref=e159]: 操作
+        - button "🧠 推理" [ref=e160] [cursor=pointer]:
+          - generic [ref=e161]: 🧠
+          - generic [ref=e162]: 推理
+        - button "📊 投票" [ref=e163] [cursor=pointer]:
+          - generic [ref=e164]: 📊
+          - generic [ref=e165]: 投票
+      - generic [ref=e167]:
+        - heading "🎛️ 操作控制" [level=2] [ref=e169]:
+          - generic [ref=e170]: 🎛️
+          - text: 操作控制
+        - paragraph [ref=e172]: 💡 当前可执行：执行夜晚行动
+        - generic [ref=e173]:
+          - generic [ref=e174]:
+            - heading "⚡ 主要操作" [level=3] [ref=e175]:
+              - generic [ref=e176]: ⚡
+              - text: 主要操作
+            - generic [ref=e177]:
+              - button "🎮 开始游戏(游戏进行中)" [disabled] [ref=e178]
+              - button "⏭️ 推进阶段" [ref=e179] [cursor=pointer]
+              - button "▶️ 自动运行" [ref=e180] [cursor=pointer]
+          - generic [ref=e181]:
+            - heading "🔄 阶段操作" [level=3] [ref=e182]:
+              - generic [ref=e183]: 🔄
+              - text: 阶段操作
+            - generic [ref=e184]:
+              - button "🌙 执行夜晚行动" [ref=e186] [cursor=pointer]
+              - generic [ref=e187]:
+                - button "💬 所有玩家发言" [disabled] [ref=e188]
+                - paragraph [ref=e189]: (当前不是白天发言阶段)
+              - generic [ref=e190]:
+                - button "🗳️ 所有玩家投票" [disabled] [ref=e191]
+                - paragraph [ref=e192]: (当前不是投票阶段)
+          - generic [ref=e193]:
+            - heading "⚙️ 系统操作" [level=3] [ref=e194]:
+              - generic [ref=e195]: ⚙️
+              - text: 系统操作
+            - button "🔄 重置游戏" [ref=e196] [cursor=pointer]

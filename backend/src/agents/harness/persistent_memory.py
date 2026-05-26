@@ -18,6 +18,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Optional
 from datetime import datetime
+from ...db.database import session_scope
+from ...db.repositories import AgentMemoryRepository
 
 
 @dataclass
@@ -163,14 +165,19 @@ class PersistentMemory:
 class PersistentMemoryStore:
     """持久化跨局记忆存储"""
 
-    def __init__(self, memory_dir: str = "data/memory"):
+    def __init__(self, memory_dir: str = "data/memory", use_database: bool = None):
         self.memory_dir = memory_dir
+        self.use_database = (memory_dir == "data/memory") if use_database is None else use_database
         self.memories: dict[str, PersistentMemory] = {}
         os.makedirs(memory_dir, exist_ok=True)
 
     def get_or_create(self, agent_id: str) -> PersistentMemory:
         if agent_id not in self.memories:
-            loaded = self._load(agent_id)
+            loaded = self._load_from_db(agent_id) if self.use_database else None
+            if not loaded:
+                loaded = self._load(agent_id)
+                if loaded and self.use_database:
+                    self.import_memory_to_db(loaded)
             if loaded:
                 self.memories[agent_id] = loaded
             else:
@@ -179,6 +186,8 @@ class PersistentMemoryStore:
 
     def save(self, agent_id: str):
         if agent_id in self.memories:
+            if self.use_database:
+                self.import_memory_to_db(self.memories[agent_id])
             self._save_to_file(self.memories[agent_id])
 
     def add_self_lesson(self, agent_id: str, lesson: Lesson):
@@ -274,3 +283,105 @@ class PersistentMemoryStore:
             except (json.JSONDecodeError, KeyError):
                 pass
         return None
+
+    def _load_from_db(self, agent_id: str) -> Optional[PersistentMemory]:
+        try:
+            with session_scope() as db:
+                repo = AgentMemoryRepository(db)
+                rows = repo.query_memories(agent_id=agent_id, limit=500)
+                if not rows:
+                    return None
+                mem = PersistentMemory(agent_id=agent_id)
+                for row in rows:
+                    memory_type = row.get("memory_type")
+                    content = row.get("content", "")
+                    metadata = row.get("metadata") or {}
+                    if memory_type == "self_lesson":
+                        mem.self_lessons.append(Lesson(
+                            lesson_id=str(row.get("memory_id")),
+                            content=content,
+                            source_games=[metadata.get("game_id")] if metadata.get("game_id") else [],
+                            confidence=row.get("confidence", 0.5),
+                            created_at=row.get("created_at") or "",
+                            last_used_at=row.get("last_used_at"),
+                            times_used=row.get("usage_count", 0),
+                        ))
+                    elif memory_type == "role_lesson":
+                        role = row.get("source_role") or metadata.get("role") or "villager"
+                        mem.role_lessons.setdefault(role, []).append(RoleLesson(
+                            role=role,
+                            content=content,
+                            source_games=[metadata.get("game_id")] if metadata.get("game_id") else [],
+                            priority="high" if row.get("importance", 0.5) >= 0.75 else "medium",
+                        ))
+                    elif memory_type == "opponent_style":
+                        related = metadata.get("related_player_id") or row.get("source_role") or "unknown"
+                        mem.opponent_style_memory[related] = OpponentStyleEntry(
+                            agent_id=related,
+                            notes=[content],
+                            games_observed=max(1, row.get("usage_count", 0)),
+                            do_not_use_as_identity_evidence=True,
+                        )
+                    elif memory_type == "game_summary":
+                        mem.recent_game_summaries.append({"summary": content, **metadata})
+                return mem
+        except Exception:
+            return None
+
+    def import_memory_to_db(self, memory: PersistentMemory) -> None:
+        try:
+            with session_scope() as db:
+                repo = AgentMemoryRepository(db)
+                for lesson in memory.self_lessons:
+                    repo.upsert_memory(
+                        agent_id=memory.agent_id,
+                        memory_type="self_lesson",
+                        content=lesson.content,
+                        confidence=lesson.confidence,
+                        importance=0.7,
+                        metadata={
+                            "game_id": lesson.source_games[-1] if lesson.source_games else None,
+                            "do_not_use_as_identity_evidence": True,
+                        },
+                    )
+                for role, lessons in memory.role_lessons.items():
+                    for lesson in lessons:
+                        repo.upsert_memory(
+                            agent_id=memory.agent_id,
+                            memory_type="role_lesson",
+                            source_role=role,
+                            content=lesson.content,
+                            confidence=0.75,
+                            importance=0.85 if lesson.priority == "high" else 0.6,
+                            metadata={
+                                "game_id": lesson.source_games[-1] if lesson.source_games else None,
+                                "role": role,
+                                "do_not_use_as_identity_evidence": True,
+                            },
+                        )
+                for opponent_id, entry in memory.opponent_style_memory.items():
+                    for note in entry.notes[-3:]:
+                        repo.upsert_memory(
+                            agent_id=memory.agent_id,
+                            memory_type="opponent_style",
+                            source_role=opponent_id,
+                            content=note,
+                            confidence=0.6,
+                            importance=0.5,
+                            metadata={
+                                "related_player_id": opponent_id,
+                                "do_not_use_as_identity_evidence": True,
+                            },
+                        )
+                for summary in memory.recent_game_summaries[-10:]:
+                    content = summary.get("summary") or summary.get("content") or json.dumps(summary, ensure_ascii=False)
+                    repo.upsert_memory(
+                        agent_id=memory.agent_id,
+                        memory_type="game_summary",
+                        content=content,
+                        confidence=0.5,
+                        importance=0.4,
+                        metadata={**summary, "do_not_use_as_identity_evidence": True},
+                    )
+        except Exception:
+            pass

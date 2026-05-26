@@ -6,7 +6,9 @@ const phaseLabelMap = {
   guard_action: '守卫行动',
   night_resolve: '夜晚结算',
   day_speech: '白天发言',
+  day_discussion: '自由讨论',
   vote: '投票阶段',
+  hunter_shoot: '猎人开枪',
   judgement: '裁决阶段',
   game_over: '游戏结束'
 };
@@ -18,15 +20,18 @@ const phaseSteps = [
   { id: 'guard_action', name: '守卫行动', icon: '🛡️', phase: 'night' },
   { id: 'night_resolve', name: '夜晚结算', icon: '🌙', phase: 'night' },
   { id: 'day_speech', name: '白天发言', icon: '💬', phase: 'day' },
+  { id: 'day_discussion', name: '自由讨论', icon: '🗣️', phase: 'day' },
   { id: 'vote', name: '投票阶段', icon: '🗳️', phase: 'vote' },
+  { id: 'hunter_shoot', name: '猎人开枪', icon: '🔫', phase: 'hunter_shoot' },
   { id: 'judgement', name: '裁决阶段', icon: '⚖️', phase: 'judgement' }
 ];
 
 export const PhaseProgress = ({ phase, subphase }) => {
   const getPhaseIndex = () => {
-    if (phase === 'game_over') return 8;
+    if (phase === 'game_over') return 9;
     if (phase === 'vote') return 6;
-    if (phase === 'judgement') return 7;
+    if (phase === 'hunter_shoot') return 7;
+    if (phase === 'judgement') return 8;
     if (phase === 'day') return 5;
     if (phase === 'night') {
       if (subphase === 'guard_action') return 4;
@@ -40,7 +45,9 @@ export const PhaseProgress = ({ phase, subphase }) => {
   };
 
   const currentIndex = getPhaseIndex();
-  const currentPhaseName = phaseLabelMap[phase] || phaseLabelMap[subphase] || '准备中';
+  const currentPhaseName = phase === 'night'
+    ? (phaseLabelMap[subphase] || phaseLabelMap.night)
+    : (phaseLabelMap[phase] || '准备中');
 
   return (
     <div className="bg-gray-800/80 rounded-2xl p-4 border border-gray-700">

@@ -1,0 +1,407 @@
+{
+  "agent_id": "agent_delta_004",
+  "self_lessons": [
+    {
+      "lesson_id": "93",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'[fallback] LLM输出为空'",
+      "source_games": [
+        "310fed13"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-26T02:58:16.617617",
+      "last_used_at": "2026-05-26T09:54:30.120630",
+      "times_used": 5374
+    },
+    {
+      "lesson_id": "167",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'auto generated fake LLM action'",
+      "source_games": [
+        "fa48df3f"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-26T03:02:10.321562",
+      "last_used_at": "2026-05-26T09:54:30.120278",
+      "times_used": 7683
+    },
+    {
+      "lesson_id": "221",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'auto generated fake LLM action'",
+      "source_games": [
+        "7166acb9"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-26T03:04:06.414791",
+      "last_used_at": "2026-05-26T09:54:31.530701",
+      "times_used": 5831
+    },
+    {
+      "lesson_id": "232",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'auto generated fake LLM action'",
+      "source_games": [
+        "7c48582f"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-26T03:04:20.564503",
+      "last_used_at": "2026-05-26T09:54:30.120910",
+      "times_used": 4428
+    },
+    {
+      "lesson_id": "447",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P3的发言跟风P2，缺乏独立分析，第一天容易隐藏身份，值得怀疑。'",
+      "source_games": [
+        "482fe406"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-26T06:42:09.059157",
+      "last_used_at": "2026-05-26T09:54:31.349710",
+      "times_used": 1440
+    },
+    {
+      "lesson_id": "92",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'[fallback] LLM输出为空'",
+      "source_games": [
+        "3d5c5b51"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-26T02:58:16.613703",
+      "last_used_at": "2026-05-26T09:54:31.531291",
+      "times_used": 4878
+    },
+    {
+      "lesson_id": "448",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P5附和了P4关于昨晚没有新增死者的明显错误，逻辑不自洽，值得今天出局。'",
+      "source_games": [
+        "482fe406"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-26T06:42:09.063629",
+      "last_used_at": "2026-05-26T09:54:31.531036",
+      "times_used": 1313
+    },
+    {
+      "lesson_id": "91",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'[fallback] LLM输出为空'",
+      "source_games": [
+        "cfd7a2ee"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-26T02:58:16.609800",
+      "last_used_at": "2026-05-26T09:54:28.608785",
+      "times_used": 4954
+    },
+    {
+      "lesson_id": "ccdf4e38_vote_9579",
+      "content": "[seer] 投票前检查证据：投票证据不足（0条），理由'auto generated fake LLM action'",
+      "source_games": [
+        "ccdf4e38"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-26T17:54:34.013892",
+      "last_used_at": null,
+      "times_used": 0
+    }
+  ],
+  "role_lessons": {
+    "villager": [],
+    "seer": [],
+    "witch": [],
+    "guard": [],
+    "hunter": [],
+    "werewolf": []
+  },
+  "opponent_style_memory": {
+    "agent_beta_002": {
+      "agent_id": "agent_beta_002",
+      "observed_style": {
+        "aggression": 0.08,
+        "echo_tendency": 0.15,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.0, echo=0.25, init=0.0, indep=0.0",
+        "agg=0.08, echo=0.15, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 18713,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_alpha_001": {
+      "agent_id": "agent_alpha_001",
+      "observed_style": {
+        "aggression": 0.08,
+        "echo_tendency": 0.15,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.14, echo=0.14, init=0.0, indep=0.0",
+        "agg=0.08, echo=0.15, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 12707,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_mu_012": {
+      "agent_id": "agent_mu_012",
+      "observed_style": {
+        "aggression": 0.08,
+        "echo_tendency": 0.15,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.23, echo=0.15, init=0.0, indep=0.5",
+        "agg=0.08, echo=0.15, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1146,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_gamma_003": {
+      "agent_id": "agent_gamma_003",
+      "observed_style": {
+        "aggression": 0.2,
+        "echo_tendency": 0.2,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.2, echo=0.2, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_epsilon_005": {
+      "agent_id": "agent_epsilon_005",
+      "observed_style": {
+        "aggression": 0.08,
+        "echo_tendency": 0.15,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.08, echo=0.15, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_zeta_006": {
+      "agent_id": "agent_zeta_006",
+      "observed_style": {
+        "aggression": 0.2,
+        "echo_tendency": 0.2,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.2, echo=0.2, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_eta_007": {
+      "agent_id": "agent_eta_007",
+      "observed_style": {
+        "aggression": 0.08,
+        "echo_tendency": 0.15,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.08, echo=0.15, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_theta_008": {
+      "agent_id": "agent_theta_008",
+      "observed_style": {
+        "aggression": 0.2,
+        "echo_tendency": 0.2,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.2, echo=0.2, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_iota_009": {
+      "agent_id": "agent_iota_009",
+      "observed_style": {
+        "aggression": 0.2,
+        "echo_tendency": 0.2,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.2, echo=0.2, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_kappa_010": {
+      "agent_id": "agent_kappa_010",
+      "observed_style": {
+        "aggression": 0.0,
+        "echo_tendency": 0.0,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.5,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.0, echo=0.0, init=0.0, indep=0.5"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_lambda_011": {
+      "agent_id": "agent_lambda_011",
+      "observed_style": {
+        "aggression": 0.08,
+        "echo_tendency": 0.15,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.08, echo=0.15, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    }
+  },
+  "recent_game_summaries": [
+    {
+      "summary": "{\"game_id\": \"5d7fa112\", \"role\": \"unknown\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "5d7fa112",
+      "role": "unknown",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"7c48582f\", \"role\": \"witch\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "7c48582f",
+      "role": "witch",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"861ee75e\", \"role\": \"seer\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(4)大于等于好人数量(4)\"}",
+      "game_id": "861ee75e",
+      "role": "seer",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"b267cb6f\", \"role\": \"seer\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "b267cb6f",
+      "role": "seer",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"e6ac66f7\", \"role\": \"villager\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "e6ac66f7",
+      "role": "villager",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"e4febc4c\", \"role\": \"werewolf\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "e4febc4c",
+      "role": "werewolf",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"95e78865\", \"role\": \"hunter\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "95e78865",
+      "role": "hunter",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"8d90160c\", \"role\": \"witch\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "8d90160c",
+      "role": "witch",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"607a04da\", \"role\": \"hunter\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "607a04da",
+      "role": "hunter",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "game_id": "ccdf4e38",
+      "role": "seer",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)"
+    }
+  ],
+  "metrics_history": [
+    {
+      "game_id": "ccdf4e38",
+      "role": "seer",
+      "total_issues": 1,
+      "vote_issues": 1,
+      "leak_issues": 0,
+      "skill_issues": 0,
+      "timestamp": "2026-05-26T17:54:34.018619"
+    }
+  ],
+  "games_played": 1
+}

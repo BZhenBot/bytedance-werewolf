@@ -48,8 +48,13 @@ class ObservationBuilder:
         alive_players = [p.player_id for p in true_state.players.values() if p.alive]
         dead_players = [p.player_id for p in true_state.players.values() if not p.alive]
 
-        public_state = self._build_public_state(public_history, true_state)
+        public_state = self._build_public_state(public_history, true_state, day)
         private_state = self._build_private_state(role, true_state, player_id, phase)
+        discussion_item = next(
+            (item for item in getattr(true_state, "discussion_order", []) if item.get("player_id") == player_id),
+            {},
+        )
+        discussion_summary_speaker = getattr(true_state, "discussion_summary_speaker", None) or ""
 
         return AgentObservation(
             game_id=game_id,
@@ -65,18 +70,27 @@ class ObservationBuilder:
             legal_targets=legal_targets,
             public_state=public_state,
             private_state=private_state,
-            identity_state=identity_state or {},
+            identity_state={
+                **(identity_state or {}),
+                "discussion_type": discussion_item.get("discussion_type", ""),
+                "discussion_target": discussion_item.get("target"),
+                "discussion_summary_speaker": discussion_summary_speaker,
+            },
             long_term_memory=long_term_memory or {},
+            discussion_type=discussion_item.get("discussion_type", ""),
+            discussion_summary_speaker=discussion_summary_speaker,
         )
 
-    def _build_public_state(self, public_history: list[dict], true_state: Any) -> PublicState:
+    def _build_public_state(self, public_history: list[dict], true_state: Any, day: int) -> PublicState:
         """从公开历史中提取结构化公开状态"""
         from ...game.role_manager import Role
 
         state = PublicState()
-        state.recent_messages = self._extract_recent_messages(public_history)
+        current_day_history = self._filter_current_day_history(public_history, day)
+        state.recent_messages = self._extract_recent_messages(current_day_history)
         state.vote_history = self._extract_vote_history(public_history)
         state.confirmed_facts = self._extract_confirmed_facts(true_state)
+        state.phase_summaries = self._extract_phase_summaries(public_history, day)
 
         # 提取身份声明和讨论
         for event in public_history[-15:]:
@@ -96,6 +110,25 @@ class ObservationBuilder:
                             state.claim_discussions.append(d)
 
         return state
+
+    def _filter_current_day_history(self, public_history: list[dict], day: int) -> list[dict]:
+        return [
+            event for event in public_history
+            if event.get("day", event.get("day_count", event.get("round_number"))) == day
+        ]
+
+    def _extract_phase_summaries(self, public_history: list[dict], day: int) -> list[str]:
+        summaries = []
+        for event in public_history:
+            event_type = event.get("type", event.get("event_type"))
+            event_day = event.get("day", event.get("day_count", event.get("round_number")))
+            if event_day != day:
+                continue
+            if event_type in ("day_opening", "vote_rally"):
+                message = event.get("message") or event.get("content")
+                if message:
+                    summaries.append(message)
+        return summaries[-3:]
 
     def _build_private_state(self, role: Any, true_state: Any, player_id: str, phase: str) -> PrivateState:
         """构造玩家私有状态"""

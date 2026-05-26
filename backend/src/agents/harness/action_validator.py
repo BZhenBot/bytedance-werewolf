@@ -79,15 +79,16 @@ class ActionValidator:
         guard_last_target: Optional[str] = None,
         witch_used_antidote: bool = False,
         witch_used_poison: bool = False,
+        allow_wolf_kill_teammate: bool = True,
     ) -> ValidationResult:
-        """对解析后的action进行完整校验"""
+        """对解析后的action进行完整校验（只读，不修改 action_data）"""
         result = ValidationResult(ok=True)
 
         # 1. action_type 校验
         self._validate_action_type(action_data, observation, result)
 
         # 2. target 校验
-        self._validate_target(action_data, observation, result)
+        self._validate_target(action_data, observation, result, allow_wolf_kill_teammate)
 
         # 3. speech 校验
         self._validate_speech(action_data, observation, result)
@@ -120,12 +121,13 @@ class ActionValidator:
                 f"action_type '{action_type}' 不在可用行动列表中：{obs.available_actions}"
             )
 
-    def _validate_target(self, action_data: dict, obs: AgentObservation, result: ValidationResult):
-        """校验target合法性"""
+    def _validate_target(self, action_data: dict, obs: AgentObservation, result: ValidationResult,
+                         allow_wolf_kill_teammate: bool = True):
+        """校验target合法性（只读，不修改 action_data）"""
         action_type = str(action_data.get("action_type", "")).lower()
         target = action_data.get("target")
 
-        actions_needing_target = {"kill", "check", "heal", "poison", "guard", "shoot", "vote"}
+        actions_needing_target = {"kill", "check", "heal", "poison", "guard", "shoot"}
 
         if action_type in actions_needing_target:
             if not target:
@@ -139,21 +141,33 @@ class ActionValidator:
                         matched = lt
                         break
                 if matched:
-                    action_data["target"] = matched
+                    # P0-2: 不修改 action_data，只记录 repair_suggestion
+                    result.repair_suggestion["target"] = matched
+                    result.warnings.append(f"target '{target}' 大小写规范化 → '{matched}'")
                 else:
                     result.errors.append(
                         f"target '{target}' 不在合法目标列表中：{obs.legal_targets[:10]}..."
                     )
+        elif action_type == "vote" and target:
+            is_abstain = str(target).strip().lower() in {"abstain", "pass", "弃票"}
+            if obs.legal_targets and target not in obs.legal_targets and not is_abstain:
+                result.errors.append(
+                    f"target '{target}' 不在合法目标列表中：{obs.legal_targets[:10]}..."
+                )
 
         # 预言家不能查验自己
         if action_type == "check" and target == obs.player_id:
             result.errors.append("预言家不能查验自己")
 
-        # 狼人不能刀队友
-        if action_type == "kill":
+        # P0-10: 狼人刀队友仅在 allow_wolf_kill_teammate=False 时报错
+        if action_type == "kill" and not allow_wolf_kill_teammate:
             teammates = obs.private_state.known_teammates
             if target in teammates:
                 result.errors.append(f"狼人不能刀队友 {target}")
+        elif action_type == "kill" and allow_wolf_kill_teammate and target:
+            teammates = obs.private_state.known_teammates
+            if target in teammates:
+                result.warnings.append(f"wolf_kill_teammate_high_risk: {target} 是狼队友")
 
     def _validate_speech(self, action_data: dict, obs: AgentObservation, result: ValidationResult):
         """校验发言内容"""
@@ -264,6 +278,8 @@ class ActionValidator:
 
         reason = action_data.get("reason_summary", "")
         target = action_data.get("target", "")
+        if not target or str(target).strip().lower() in {"abstain", "pass", "弃票"}:
+            return
 
         # 检测无证据跟风投票
         weak_reasons = [

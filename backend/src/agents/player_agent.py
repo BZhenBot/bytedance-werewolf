@@ -181,7 +181,7 @@ class PlayerAgent:
 
         # 4. 解析和校验Action
         action, retry_count, fallback_used = ActionParser.parse(
-            raw_output, observation, retry_on_failure=True, max_retries=1
+            raw_output, observation, retry_on_failure=False, max_retries=0
         )
 
         # 5. 记录LLM IO日志

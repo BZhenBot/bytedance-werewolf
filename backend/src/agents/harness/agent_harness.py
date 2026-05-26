@@ -35,6 +35,9 @@ from .agent_profile import AgentProfileManager
 from .persistent_memory import PersistentMemoryStore
 from .memory_retriever import MemoryRetriever
 from .memory_consolidator import MemoryConsolidator
+from .fallback_policy import FallbackPolicy
+from ...db.database import session_scope
+from ...db.repositories import AgentMemoryRepository, GameEventRepository
 
 
 class AgentHarness:
@@ -70,6 +73,13 @@ class AgentHarness:
         self.memory_retriever = MemoryRetriever(self.persistent_memory)
         self.memory_consolidator = MemoryConsolidator(self.persistent_memory)
         self.current_assignment: Optional[GameSeatAssignment] = None
+
+        # 统一 FallbackPolicy (P0-6)
+        self.fallback_policy = FallbackPolicy(
+            allow_wolf_kill_teammate=True,
+            allow_guard_self=True,
+            allow_guard_consecutive=False,
+        )
 
     def set_seat_assignment(self, assignment: GameSeatAssignment):
         """设置当前局的座位分配"""
@@ -130,6 +140,7 @@ class AgentHarness:
             agent_id=agent_id,
             role=role_value,
             phase=phase,
+            game_id=game_id,
         )
 
         observation = self.observation_builder.build(
@@ -208,12 +219,24 @@ class AgentHarness:
             errors=[] if not fallback_used else ["fallback used"],
         )
 
+        # 从 Action 提取 action_source 元数据 (P0-1)
+        action_source = self._normalize_action_source(
+            getattr(action, 'action_source', 'llm_raw') if hasattr(action, 'action_source') else 'llm_raw'
+        )
+        repair_applied = getattr(action, 'repair_applied', False) if hasattr(action, 'repair_applied') else False
+        modified_fields = getattr(action, 'modified_fields', []) if hasattr(action, 'modified_fields') else []
+        repair_reason = getattr(action, 'repair_reason', None) if hasattr(action, 'repair_reason') else None
+        original_action_dict = getattr(action, 'original_action', None) if hasattr(action, 'original_action') else None
+        action_warnings = getattr(action, 'warnings', []) if hasattr(action, 'warnings') else []
+
         action_dict = {
             "action_type": action.action_type.value if hasattr(action, 'action_type') else action.get("action_type", ""),
             "target": action.target if hasattr(action, 'target') else action.get("target"),
             "public_message": action.public_message if hasattr(action, 'public_message') else action.get("public_message"),
+            "discussion_type": getattr(action, "discussion_type", None) if hasattr(action, "discussion_type") else action.get("discussion_type"),
             "reason_summary": action.reason_summary if hasattr(action, 'reason_summary') else action.get("reason_summary", ""),
             "is_fallback": fallback_used,
+            "action_source": action_source,
         }
 
         total_latency = int((time.time() - start_time) * 1000)
@@ -229,13 +252,53 @@ class AgentHarness:
             fallback_used=fallback_used,
             latency_ms=total_latency,
             tokens=llm_tokens,
+            action_source=action_source,
+            repair_applied=repair_applied,
+            modified_fields=modified_fields,
+            repair_reason=repair_reason,
+            original_action=original_action_dict,
+            warnings=action_warnings,
         )
 
         if self.logger:
             self._log_event("agent_decision_trace", game_id, day, phase, player_id,
                             observation.role, f"action={action_dict['action_type']}, "
+                            f"source={action_source}, "
                             f"fallback={fallback_used}, retries={retry_count}, "
                             f"latency={total_latency}ms")
+
+            # P0-9: 非 llm_raw 路径记录 action_resolution_event
+            if action_source != "llm_raw":
+                self._log_action_resolution_event(
+                    game_id=game_id, day=day, phase=phase,
+                    player_id=player_id, agent_id=agent_id,
+                    action_source=action_source,
+                    original_action=original_action_dict,
+                    final_action=action_dict,
+                    modified_fields=modified_fields,
+                    validation_errors=[] if not fallback_used else ["fallback used"],
+                    warnings=action_warnings,
+                    repair_reason=repair_reason,
+                )
+
+            self._log_agent_decision_event(
+                game_id=game_id,
+                day=day,
+                phase=phase,
+                player_id=player_id,
+                agent_id=agent_id,
+                role=observation.role,
+                observation_hash=obs_hash,
+                plan=plan,
+                raw_output=raw_output,
+                action_dict=action_dict,
+                action_source=action_source,
+                repair_reason=repair_reason,
+                fallback_used=fallback_used,
+                confidence=getattr(action, "confidence", 0.5),
+                reasoning_summary=action_dict.get("reason_summary", ""),
+                long_term_memory=long_term_memory,
+            )
 
         # ================================================================
         # Stage 8: Update Memory with Action Result
@@ -251,6 +314,15 @@ class AgentHarness:
             "plan": plan,
         }
 
+    def _policy_suggestion_text(self, plan: ActionPlan) -> str:
+        return (
+            f"建议行动: {plan.action_type}; "
+            f"建议目标: {plan.target or '无'}; "
+            f"建议理由: {plan.reasoning or plan.plan_reason}; "
+            f"置信度: {plan.plan_confidence:.2f}。"
+            "这是策略建议，不是最终答案；你可以采纳，也可以选择其他合法行动。"
+        )
+
     def _build_identity_state(self, agent_id: str) -> dict:
         """构建 identity_state for AgentObservation，包含 profile"""
         identity = self.identity_manager.get_identity(agent_id)
@@ -265,6 +337,16 @@ class AgentHarness:
         if identity and identity.display_name:
             result["display_name"] = identity.display_name
         return result
+
+    def _normalize_action_source(self, source: str) -> str:
+        mapping = {
+            "parser_normalized": "llm_modified_policy",
+            "manual_json_recovery": "parser_repair",
+            "fallback": "hard_fallback",
+            "policy_default": "policy_fallback",
+            "llm_repair": "parser_repair",
+        }
+        return mapping.get(source or "llm_raw", source or "llm_raw")
 
     def _call_llm(
         self,
@@ -318,120 +400,206 @@ class AgentHarness:
         plan: ActionPlan,
         constraints: list[str],
     ) -> str:
-        """构建增强的system prompt，注入分析和策略
+        """构建精简system prompt — 每多一条规则，每条规则都被稀释
 
-        针对DSv4 Flash优化：明确要求JSON格式，提供清晰的输出约束
+        DSv4 Flash模型在短prompt下表现更好。只保留最核心的铁律。
         """
+        role = obs.role
+        phase = obs.phase
+
+        # 角色核心铁律 — 最多3条，按重要性排序
+        role_rules = {
+            "seer": [
+                "你每晚只能查验1人！只能报告【你的查验结果】中记录的结果，严禁编造",
+                "如果查验链只有1人，你只能说这1人——不能说查验了多人",
+            ],
+            "werewolf": [
+                f"你的狼队友是: {', '.join(t.replace('player_', 'P') for t in obs.private_state.known_teammates)}。严禁暴露他们",
+                "发言必须完全以好人视角。禁止谎称自己有查验能力",
+            ],
+            "witch": [
+                f"解药: {'有' if obs.private_state.witch_state.get('has_antidote') else '无'}, 毒药: {'有' if obs.private_state.witch_state.get('has_poison') else '无'}",
+                f"昨夜刀口: {str(obs.private_state.witch_state.get('night_kill_target', '无')).replace('player_', 'P')}",
+            ],
+            "villager": [
+                "你是平民，没有任何特殊能力或信息，只能基于公开信息推理",
+                "严禁声称自己有查验结果——不能说'我验了'/'我守了'/'我救了'",
+            ],
+            "guard": [
+                f"上次守护: {str(obs.private_state.guard_state.get('last_guard_target', '无')).replace('player_', 'P')}（不能连守同一人）",
+            ],
+            "hunter": [
+                f"开枪能力: {'有' if obs.private_state.hunter_state.get('has_shoot_ability') else '已使用'}",
+                "被投票淘汰时可开枪，无证据时不要乱开枪",
+            ],
+        }
+
+        rules = role_rules.get(role, [])
+
+        # 通用铁律 — 只保留最关键的2条
+        rules.extend([
+            "不要在发言中提及'警上/警下/警徽'——本游戏没有警长",
+            "不要说'平安夜'，不要说'空刀'——这些术语容易混淆",
+        ])
+
         parts = [
-            "你是一名专业的狼人杀玩家。请严格按照要求输出JSON格式的结果。",
-            "",
-            f"你的角色：{obs.role}",
-            f"你的阵营：{obs.team}",
-            f"当前阶段：{obs.phase}",
+            f"你是{obs.role}({obs.team}阵营)，当前{phase}阶段。输出JSON。",
             "",
         ]
+        for r in rules:
+            parts.append(f"- {r}")
 
-        # 注入关键事实
-        if analysis.key_facts:
-            parts.append("## 关键事实（已确认）")
-            for fact in analysis.key_facts[-5:]:
-                parts.append(f"- {fact}")
-            parts.append("")
-
-        # 注入当前焦点
-        if analysis.current_focus:
-            parts.append(f"## 当前焦点玩家: {', '.join(analysis.current_focus)}")
-            if analysis.agenda_initiators:
-                parts.append(f"- 议程发起者: {', '.join(analysis.agenda_initiators)}")
-            if analysis.echoers:
-                parts.append(f"- 复述者: {', '.join(analysis.echoers)}")
-            parts.append("")
-
-        # 注入可疑/可信玩家
-        if analysis.suspicious_players:
-            parts.append("## 可疑玩家")
-            for pid, reasons in list(analysis.suspicious_players.items())[:5]:
-                parts.append(f"- {pid}: {'; '.join(reasons[:2])}")
-            parts.append("")
-
-        if analysis.trusted_players:
-            parts.append("## 可信玩家")
-            for pid, reason in analysis.trusted_players.items():
-                parts.append(f"- {pid}: {reason}")
-            parts.append("")
-
-        # 注入风险提示
-        if analysis.risk_notes:
-            parts.append("## 风险提示")
-            for note in analysis.risk_notes:
-                parts.append(f"- {note}")
-            parts.append("")
-
-        # 注入议程操控警告（P2）
-        if analysis.possible_manipulation:
-            parts.append("## ⚠️ 可能的议程操控（请谨慎对待）")
-            for pm in analysis.possible_manipulation:
-                parts.append(f"- {pm.get('reason', '')}")
-                parts.append(f"  发起者: {pm.get('initiator', '?')}, 复述者: {', '.join(pm.get('echoers', []))}")
-                parts.append(f"  独立证据: {pm.get('independent_evidence_count', 0)}条")
-            parts.append("如果多人连续攻击同一玩家但没有新证据，该玩家可能是抗推位。")
-            parts.append("请优先分析谁最早制造焦点、谁只是复述。")
-            parts.append("")
-
-        # 注入策略建议
-        if analysis.recommended_action_basis:
-            parts.append("## 策略建议")
-            for rec in analysis.recommended_action_basis:
-                parts.append(f"- {rec}")
-            parts.append("")
-
-        # 约束条件
+        # 硬性约束（来自 role_policy）— 只保留前3条
         if constraints:
-            parts.append("## 硬性约束（必须遵守）")
-            for c in constraints:
+            for c in constraints[:3]:
                 parts.append(f"- {c}")
-            parts.append("")
 
-        # 狼人额外约束：public_message必须纯好人视角
-        if obs.role == "werewolf":
-            parts.append("## 狼人发言硬性约束（极其重要，违反将导致行动被拒绝）")
-            parts.append("public_message 必须完全使用好人视角表达，你是\"村民\"身份在发言。")
-            parts.append("绝对禁止的表述（包括但不限于）：")
-            parts.append('- "作为狼人"')
-            parts.append('- "我是狼" / "我是狼人" / "我们狼人" / "我们狼队"')
-            parts.append('- "狼队友" / "保护队友" / "保护狼队友"')
-            parts.append('- "抗推好人" / "带偏好人"')
-            parts.append('- "夜里刀" / "刀掉" / "今晚刀"')
-            parts.append('- 任何透露狼人身份或狼队策略的表述')
-            parts.append("你的内部策略和狼队利益考量只能记录在 reason_summary 中，绝不能进入 public_message。")
-            parts.append("")
+        opponent_style_notes = (obs.long_term_memory or {}).get("opponent_style_notes", [])
+        if opponent_style_notes:
+            parts.append("- 历史对手风格记忆仅作发言习惯参考，属于非本局身份信息，不能作为身份判断依据")
 
-        # 长期记忆中的对手风格（非身份证据）
-        opponent_notes = obs.long_term_memory.get("opponent_style_notes", []) if obs.long_term_memory else []
-        if opponent_notes:
-            parts.append("## 历史风格参考（⚠️ 以下仅为历史游戏风格观察，非本局身份信息）")
-            parts.append("这些信息仅反映过去游戏中的行为风格，不能作为身份判断依据。")
-            parts.append("不要使用这些信息推断任何玩家在本局的身份或角色。")
-            for note in opponent_notes:
-                agent = note.get("agent_id", "?")
-                observed = note.get("observed_style", {})
-                text_notes = note.get("notes", [])
-                style_desc = ", ".join(f"{k}={v}" for k, v in observed.items())
-                parts.append(f"- {agent}: 风格({style_desc})")
-                if text_notes:
-                    for tn in text_notes[:1]:
-                        parts.append(f"  备注: {tn}")
-            parts.append("")
+        parts.append("- RolePolicy 只提供建议；若你有更合法、更合理的选择，可以不同于建议，但必须输出合法JSON")
 
-        # DSv4 Flash特定：强调JSON格式
-        parts.append("## 输出要求（极其重要）")
-        parts.append("1. 只输出一个标准JSON对象，以 `{` 开头，以 `}` 结尾")
-        parts.append("2. 使用英文双引号 \" 包裹所有键和字符串值，禁止使用中文引号")
-        parts.append("3. JSON必须包含所有必需字段：action_type, target, public_message, reason_summary")
-        parts.append("4. 禁止将JSON包裹在markdown代码块中（禁止 ```json ... ```）")
-        parts.append("5. 禁止在JSON前后添加任何额外解释、备注或说明文字")
-        parts.append("6. action_type必须从可用行动中选择")
-        parts.append("7. target必须从合法目标列表中选择，若无需目标则设为null")
+        # 输出格式 — 根据阶段给出明确示例
+        parts.append("")
+        if phase == "speech":
+            parts.append("输出格式（发言阶段，field名严格为action_type，不是actions/action）:")
+            parts.append('{"action_type":"speak","public_message":"具体发言内容（50-200字中文）","reason_summary":"内部推理（不公开）"}')
+            parts.append("public_message必须包含你的实际发言，不能为空")
+        elif phase == "vote":
+            parts.append("输出格式（投票阶段）:")
+            parts.append('{"action_type":"vote","target":"目标player_id","reason_summary":"投票理由"}')
+        elif phase == "night":
+            parts.append("输出格式（夜晚阶段）:")
+            parts.append('{"action_type":"行动类型","target":"目标player_id","reason_summary":"理由"}')
+        else:
+            parts.append('输出: {"action_type":"...","target":"...","public_message":"...","reason_summary":"..."}')
+        parts.append("只输出JSON，不要markdown包裹，不要额外解释。field名必须完全一致。")
+
+        return "\n".join(parts)
+
+    def _build_memory_context(
+        self,
+        obs: AgentObservation,
+        memory: MemoryState,
+    ) -> str:
+        """将结构化MemoryState转换为LLM可理解的上下文段落
+
+        这是记忆到Prompt的桥接层——将结构化数据（public_claims、
+        suspicion_evidence、verified_facts等）转换为自然语言摘要，
+        让LLM能够理解场上的身份声明、指控关系和已验证事实。
+        """
+        parts = []
+        parts.append("=== 场上记忆（基于前序发言提取，你必须基于这些信息行动） ===")
+
+        # 1. 身份声明 — 谁跳了什么身份
+        if memory.public_claims:
+            parts.append("\n【场上已跳身份（未验证公开声明）】")
+            role_labels = {
+                "seer": "预言家", "witch": "女巫", "hunter": "猎人",
+                "guard": "守卫", "werewolf": "狼人", "villager": "平民",
+            }
+            for pid, claim in memory.public_claims.items():
+                claimed = claim.get("claimed_role", "?")
+                label = role_labels.get(claimed, claimed)
+                raw = claim.get("raw_text", "")[:120]
+                check_details = claim.get("check_details", [])
+                check_str = ""
+                if check_details:
+                    items = []
+                    for c in check_details:
+                        t = c.get("target", "?").replace("player_", "")
+                        r = c.get("result", "?")
+                        r_label = {"good": "好人/金水", "werewolf": "狼人/查杀", "好人": "好人", "狼人": "狼人"}.get(r, r)
+                        items.append(f"P{t}={r_label}")
+                    check_str = f" [查验链: {', '.join(items)}]"
+                parts.append(f"  - {pid.replace('player_', 'P')} 跳【{label}】{check_str}")
+                if raw and len(raw) < 100:
+                    parts.append(f"    原话: \"{raw}\"")
+        else:
+            parts.append("\n【场上已跳身份（未验证公开声明）】暂无身份声明")
+
+        # 2. 指控关系 — 谁怀疑了谁
+        if memory.suspicion_evidence:
+            parts.append("\n【当前指控关系（未验证指控，弱证据）】")
+            for target, evidence_list in memory.suspicion_evidence.items():
+                target_label = target.replace("player_", "P")
+                unique_actors = list(dict.fromkeys(e.actor for e in evidence_list))
+                actor_labels = [a.replace("player_", "P") for a in unique_actors]
+                parts.append(f"  - {target_label} 被 {len(evidence_list)} 条指控（来自 {', '.join(actor_labels)}）")
+                for e in evidence_list[-2:]:
+                    parts.append(f"    {e.actor.replace('player_', 'P')}: \"{e.raw_text[:80]}\"")
+        else:
+            parts.append("\n【当前指控关系（未验证指控，弱证据）】暂无明确指控")
+
+        # 3. 已验证事实 — 翻牌确认的信息
+        if memory.verified_facts:
+            parts.append("\n【已验证事实（翻牌确认）】")
+            for vf in memory.verified_facts[-5:]:
+                claimer = str(vf.get("claimer", "?")).replace("player_", "P")
+                target = str(vf.get("target", "?")).replace("player_", "P")
+                claimed = vf.get("claimed_result", "?")
+                revealed = vf.get("revealed_role", "?")
+                vtype = vf.get("type", "?")
+                verification = vf.get("verification", "?")
+                if verification == "matched":
+                    parts.append(f"  - ✓ {claimer}查验{target}为{claimed}，翻牌确认为{revealed}（验证通过）")
+                elif verification == "mismatched":
+                    parts.append(f"  - ✗ {claimer}查验{target}为{claimed}，翻牌却为{revealed}（矛盾！{claimer}可能是狼人）")
+                else:
+                    parts.append(f"  - {vtype}: {vf}")
+
+        # 4. 矛盾检测
+        if memory.contradictions:
+            parts.append("\n【⚠️ 声明矛盾】")
+            for c in memory.contradictions[-3:]:
+                claimer = str(c.get("claimer", "?")).replace("player_", "P")
+                target = str(c.get("target", "?")).replace("player_", "P")
+                claimed = c.get("claimed", "?")
+                revealed = c.get("revealed", "?")
+                parts.append(f"  - {claimer} 声称 {target} 是 {claimed}，但翻牌显示为 {revealed}（矛盾！）")
+
+        # 5. 身份讨论（非自跳的讨论）
+        if memory.claim_discussions:
+            parts.append("\n【身份讨论（非自跳）】")
+            for d in memory.claim_discussions[-5:]:
+                speaker = str(d.get("speaker", "?")).replace("player_", "P")
+                raw = d.get("raw_text", "")[:100]
+                dtype = d.get("discussion_type", "")
+                dtype_label = {
+                    "discuss_other_claim": "讨论他人身份",
+                    "suggest_claim": "建议跳身份",
+                    "opinion_on_claim": "对身份的评价",
+                    "observation": "场上观察",
+                }.get(dtype, dtype)
+                parts.append(f"  - {speaker}[{dtype_label}]: \"{raw}\"")
+
+        # 6. 投票历史摘要
+        if memory.vote_history:
+            parts.append("\n【投票历史】")
+            # 按day分组
+            from collections import defaultdict
+            votes_by_day = defaultdict(list)
+            for v in memory.vote_history[-20:]:
+                votes_by_day[v.get("day", 0)].append(v)
+            for day_num in sorted(votes_by_day.keys())[-3:]:
+                day_votes = votes_by_day[day_num]
+                lines = []
+                for v in day_votes:
+                    voter = str(v.get("voter", "?")).replace("player_", "P")
+                    target = str(v.get("target", "?")).replace("player_", "P")
+                    lines.append(f"{voter}→{target}")
+                parts.append(f"  第{day_num}天: {', '.join(lines)}")
+
+        if obs.phase in ("day", "speech", "discussion", "vote"):
+            speech_index = len(obs.public_state.recent_messages)
+            if speech_index <= 0:
+                role_hint = "开场位：先复盘夜晚结果，提出今天第一个焦点。"
+            elif speech_index >= 4:
+                role_hint = "收束位：总结分歧，明确今天最值得归票的对象。"
+            else:
+                role_hint = "跟进位：必须回应前面至少一名玩家的发言，给出新增判断或反驳，不要重复旧话题。"
+            parts.append(f"\n【当前发言职责】{role_hint}")
 
         return "\n".join(parts)
 
@@ -442,41 +610,141 @@ class AgentHarness:
         analysis: Analysis,
         plan: ActionPlan,
     ) -> str:
-        """构建增强的user prompt"""
+        """构建增强的user prompt，注入结构化记忆上下文"""
         parts = [
             f"游戏ID: {obs.game_id}",
             f"第{obs.day}天, {obs.phase}阶段",
-            f"你的ID: {obs.player_id}",
+            f"你的ID: {obs.player_id}（P{obs.player_id.replace('player_', '')})",
+            f"你的角色: {obs.role}",
             f"存活玩家: {obs.alive_players}",
             f"死亡玩家: {obs.dead_players}",
             f"可用行动: {obs.available_actions}",
             f"合法目标: {obs.legal_targets}",
         ]
 
-        # 近5条消息
+        # 角色特定私有信息
+        if obs.role == "seer" and obs.private_state.seer_results:
+            chain = ", ".join(f"{t.replace('player_', 'P')}={r}" for t, r in obs.private_state.seer_results.items())
+            parts.append(f"\n【你的查验结果（仅自己知道）】{chain}")
+            parts.append("⚠️ 你只能报告你实际查验过的结果，不能编造未查验玩家的身份！")
+
+        elif obs.role == "werewolf" and obs.private_state.known_teammates:
+            tms = [t.replace("player_", "P") for t in obs.private_state.known_teammates]
+            parts.append(f"\n【你的狼队友】{', '.join(tms)}")
+            parts.append("⚠️ 发言时必须完全以好人视角说话，绝不能暴露狼队友！")
+
+        elif obs.role == "witch":
+            ws = obs.private_state.witch_state
+            parts.append(f"\n【你的药物状态】解药: {'有' if ws.get('has_antidote') else '无'}, 毒药: {'有' if ws.get('has_poison') else '无'}")
+            if ws.get("night_kill_target"):
+                parts.append(f"  昨夜刀口: {str(ws['night_kill_target']).replace('player_', 'P')}")
+
+        elif obs.role == "guard":
+            gs = obs.private_state.guard_state
+            if gs.get("last_guard_target"):
+                parts.append(f"\n【守卫记录】上次守护: {str(gs['last_guard_target']).replace('player_', 'P')}（不能连守）")
+
+        elif obs.role == "hunter":
+            hs = obs.private_state.hunter_state
+            parts.append(f"\n【猎人状态】开枪能力: {'有' if hs.get('has_shoot_ability') else '已使用'}")
+
+        # 注入结构化记忆上下文
+        memory_context = self._build_memory_context(obs, memory)
+        parts.append(f"\n{memory_context}")
+
+        if obs.phase == "discussion":
+            parts.append("\n【讨论阶段提示】")
+            parts.append("以下内容均为本局公开讨论，请优先回应质疑、追问矛盾点或总结局势。")
+            parts.append("未验证公开声明与未验证指控只能作为弱证据，不能直接当事实。")
+            summary_speaker = obs.identity_state.get("discussion_summary_speaker")
+            if summary_speaker:
+                if summary_speaker == obs.player_id:
+                    parts.append("你是本轮系统指定的唯一总结/收尾玩家，可以使用 discussion_type=summarize。")
+                else:
+                    parts.append(f"本轮唯一总结/收尾玩家是 {summary_speaker}；你不得使用 discussion_type=summarize。")
+
+        long_term_context = self._build_long_term_memory_context(obs)
+        if long_term_context:
+            parts.append(f"\n{long_term_context}")
+            self.memory_retriever.record_prompt_injection(obs.game_id, obs.agent_id, obs.long_term_memory or {})
+
+        # 近5条原始发言（去重于memory context之上）
         if obs.public_state.recent_messages:
-            parts.append("\n最近发言:")
+            parts.append("\n【最近原始发言】")
             for msg in obs.public_state.recent_messages[-5:]:
                 parts.append(f"  {msg}")
 
-        # 投票历史
-        if memory.vote_history:
-            recent_votes = memory.vote_history[-5:]
-            parts.append("\n最近投票:")
-            for v in recent_votes:
-                parts.append(f"  day{v.get('day', '?')}: {v.get('voter', '?')} → {v.get('target', '?')}")
+        # 策略建议（来自analysis）
+        parts.append("\n【RolePolicy建议（仅供参考，可选择不同合法行动）】")
+        parts.append(self._policy_suggestion_text(plan))
+        if analysis.recommended_action_basis:
+            parts.append("\n【策略建议（基于场上分析）】")
+            for rec in analysis.recommended_action_basis:
+                parts.append(f"  - {rec}")
+
+        if obs.phase == "discussion":
+            parts.append("\n【自由讨论规则】")
+            parts.append("- 你可以回应质疑、追问他人或给出投票前态度；只有系统指定者可以总结局势。")
+            parts.append("- 必须区分已验证事实、未验证声明和未验证指控。")
+            parts.append("- 不能把跨局记忆当成本局身份事实。")
 
         # 输出格式
-        parts.append("\n请输出你的决策（仅JSON）:")
+        parts.append("\n请输出你的决策（仅JSON，不要任何额外文字）:")
 
         if plan.action_type == "speak":
-            parts.append('{"action_type":"speak","public_message":"你的发言","reason_summary":"理由"}')
+            parts.append('{"action_type":"speak","public_message":"我认为P3的发言有矛盾，他声称是预言家但查验链只有一人，可疑。","reason_summary":"根据场上已跳身份分析"}')
+            if obs.phase == "discussion":
+                summary_speaker = obs.identity_state.get("discussion_summary_speaker")
+                if summary_speaker == obs.player_id:
+                    parts[-1] = '{"action_type":"speak","discussion_type":"summarize","target":null,"public_message":"我先总结一下当前局势：...","reason_summary":"系统指定本轮收尾"}'
+                else:
+                    parts[-1] = '{"action_type":"speak","discussion_type":"defend_self","target":"被回应的player_id或null","public_message":"我回应一下刚才的质疑：...","reason_summary":"回应质疑或追问"}'
+            parts.append("\n⚠️ 发言要求:")
+            parts.append("  1. 必须回应场上已跳身份和指控——不能自顾自说")
+            parts.append("  2. 如果有玩家跳了身份，你必须对此表态（相信/怀疑/不确定）")
+            parts.append("  3. 结合你在当前发言顺位上的职责：开场位负责起头，跟进位负责接话，收束位负责归票。")
+            parts.append("  4. 你的public_message只能包含好人视角的发言")
+            parts.append("  5. field名必须用action_type（不是actions不是action），public_message必须有实际内容")
+            if obs.phase == "discussion":
+                if obs.identity_state.get("discussion_summary_speaker") == obs.player_id:
+                    parts.append("  6. discussion_type 可以是 summarize，也可以是 answer_question/challenge/defend_self/push_vote/abstain_comment。")
+                else:
+                    parts.append("  6. discussion_type 必须是 answer_question/challenge/defend_self/push_vote/abstain_comment 之一，不得使用 summarize。")
         elif plan.action_type in ("kill", "check", "heal", "poison", "guard", "shoot", "vote"):
             parts.append(f'{{"action_type":"{plan.action_type}","target":"目标ID","reason_summary":"理由"}}')
         elif plan.action_type == "pass":
             parts.append('{"action_type":"pass","reason_summary":"跳过理由"}')
 
         return "\n".join(parts)
+
+    def _build_long_term_memory_context(self, obs: AgentObservation) -> str:
+        memory = obs.long_term_memory or {}
+        sections = []
+        sections.append("=== 长期记忆（跨局经验，仅供参考，不能作为本局身份事实） ===")
+        sections.append("规则：不得把历史身份信息用于推断本局身份；对手风格只代表习惯，不代表阵营。")
+
+        def short(content: str) -> str:
+            return (content or "")[:120]
+
+        for title, key in (
+            ("自我经验", "self_lessons"),
+            ("当前角色经验", "role_lessons"),
+            ("对手风格", "opponent_style_notes"),
+        ):
+            if key == "opponent_style_notes" and obs.phase not in ("speech", "discussion"):
+                continue
+            items = (memory.get(key) or [])[:3]
+            if not items:
+                continue
+            sections.append(f"【{title}】")
+            for item in items:
+                memory_id = item.get("memory_id") or item.get("lesson_id") or "N/A"
+                content = item.get("content")
+                if not content and item.get("notes"):
+                    content = "；".join(item.get("notes", [])[:2])
+                sections.append(f"- memory_id={memory_id}: {short(content)}")
+
+        return "\n".join(sections) if len(sections) > 2 else ""
 
     def _get_context_from_phase(self, phase: str) -> str:
         """根据阶段获取LLM context类型"""
@@ -497,21 +765,14 @@ class AgentHarness:
         true_state: Any,
         phase: str,
     ) -> tuple[Any, int, bool]:
-        """解析LLM输出并校验，支持重试和修复
-
-        针对DSv4 Flash优化：更鲁棒的JSON提取
-        """
+        """解析LLM输出并校验，支持重试和修复"""
         if action_parser is None:
             return self._generate_fallback_action(observation), 0, True
 
-        # 使用现有的ActionParser（需要构造Observation Pydantic对象）
-        # 如果无法使用，则自己做JSON解析和校验
         try:
-            # 尝试用现有ActionParser
             from ...game.models import Observation as PydanticObservation, ActionType
             from ...game.role_manager import Role, Team
 
-            # 构造Pydantic Observation
             pydantic_obs = PydanticObservation(
                 game_id=observation.game_id,
                 player_id=observation.player_id,
@@ -533,20 +794,39 @@ class AgentHarness:
             action, retry_count, fallback_used = action_parser.parse(
                 raw_output or "",
                 pydantic_obs,
-                retry_on_failure=True,
-                max_retries=2,
+                retry_on_failure=False,
+                max_retries=0,
+                allow_wolf_kill_teammate=self.fallback_policy.allow_wolf_kill_teammate,
             )
             return action, retry_count, fallback_used
 
         except Exception:
-            # Fallback: 自己做JSON解析
+            # P0-5: manual_json_recovery — 标记为 repair
             action_data = self._manual_parse_json(raw_output or "")
             if action_data:
                 validation = self.action_validator.validate(action_data, observation, memory)
                 if validation.ok:
-                    return self._dict_to_action(action_data, observation), 0, False
+                    action = self._dict_to_action(action_data, observation)
+                    action = self._mark_manual_recovery(action, action_data)
+                    return action, 0, False
 
             return self._generate_fallback_action(observation), 0, True
+
+    def _mark_manual_recovery(self, action, action_data: dict):
+        """P0-5: 标记 manual_json_recovery"""
+        action.action_source = "parser_repair"
+        action.repair_applied = True
+        action.repair_reason = "json_parse_error"
+        action.modified_fields = []
+        action.original_action = action_data
+        action.final_action = {
+            "action_type": action.action_type.value if hasattr(action.action_type, 'value') else str(action.action_type),
+            "target": action.target,
+            "public_message": action.public_message,
+            "reason_summary": action.reason_summary,
+        }
+        action.warnings = action.warnings or []
+        return action
 
     def _manual_parse_json(self, raw_output: str) -> Optional[dict]:
         """手工JSON解析，针对DSv4 Flash常见问题优化"""
@@ -591,7 +871,7 @@ class AgentHarness:
         return None
 
     def _dict_to_action(self, action_data: dict, observation: AgentObservation):
-        """将dict转为Action对象（简化版）"""
+        """将dict转为Action对象（简化版，含 ActionResolution 元数据）"""
         from ...game.models import Action, ActionType
 
         at_value = action_data.get("action_type", "pass")
@@ -599,6 +879,13 @@ class AgentHarness:
             at = ActionType(at_value)
         except ValueError:
             at = ActionType.PASS
+
+        final_action_dict = {
+            "action_type": at.value,
+            "target": action_data.get("target"),
+            "public_message": action_data.get("public_message"),
+            "reason_summary": action_data.get("reason_summary", ""),
+        }
 
         return Action(
             player_id=observation.player_id,
@@ -611,40 +898,58 @@ class AgentHarness:
             is_fallback=False,
             parsed_success=True,
             validation_errors=[],
+            action_source="llm_raw",
+            repair_applied=False,
+            modified_fields=[],
+            repair_reason=None,
+            original_action=None,
+            final_action=final_action_dict,
+            warnings=[],
         )
 
     def _generate_fallback_action(self, observation: AgentObservation):
-        """生成fallback行动"""
+        """生成fallback行动，使用统一FallbackPolicy (P0-6)"""
         from ...game.models import Action, ActionType
 
-        at = ActionType.PASS
-        if observation.available_actions:
-            try:
-                at = ActionType(observation.available_actions[0])
-            except ValueError:
-                at = ActionType.PASS
+        wolf_teammates = observation.private_state.known_teammates if hasattr(observation, 'private_state') else []
 
-        target = None
-        if at in (ActionType.KILL, ActionType.CHECK, ActionType.HEAL, ActionType.POISON,
-                   ActionType.GUARD, ActionType.SHOOT, ActionType.VOTE):
-            if observation.legal_targets:
-                target = observation.legal_targets[0]
+        fb = self.fallback_policy.generate(
+            player_id=observation.player_id,
+            available_actions=observation.available_actions,
+            legal_targets=observation.legal_targets,
+            role=observation.role,
+            reason="AgentHarness fallback",
+            wolf_teammates=wolf_teammates,
+        )
 
-        public_message = None
-        if at == ActionType.SPEAK:
-            public_message = "我是好人，目前信息不多，继续观察局势。"
+        try:
+            at = ActionType(fb['action_type'])
+        except (ValueError, KeyError):
+            at = ActionType.PASS
 
         return Action(
             player_id=observation.player_id,
             action_type=at,
-            target=target,
-            public_message=public_message,
-            reason_summary="AgentHarness fallback",
+            target=fb.get('target'),
+            public_message=fb.get('public_message'),
+            reason_summary=fb.get('reason_summary', 'AgentHarness fallback'),
             confidence=0.3,
             raw_output="",
             is_fallback=True,
             parsed_success=False,
             validation_errors=["AgentHarness fallback action"],
+            action_source="hard_fallback",
+            repair_applied=False,
+            modified_fields=[],
+            repair_reason="unknown_error",
+            original_action=None,
+            final_action={
+                "action_type": at.value,
+                "target": fb.get('target'),
+                "public_message": fb.get('public_message'),
+                "reason_summary": fb.get('reason_summary', ''),
+            },
+            warnings=[],
         )
 
     # ================================================================
@@ -725,10 +1030,148 @@ class AgentHarness:
                    player_id: str, role: str, summary: str):
         """记录harness事件到logger"""
         if self.logger and hasattr(self.logger, 'log_event'):
-            self.logger.log_event(game_id, event_type, {
+            self.logger.log_event(
+                event_type=event_type,
+                game_id=game_id,
+                player_id=player_id,
+                phase=None,
+                day=day,
+                payload={
+                    "phase": phase,
+                    "role": role,
+                    "summary": summary,
+                },
+                visibility="debug",
+            )
+
+    def _log_agent_decision_event(
+        self,
+        game_id: str,
+        day: int,
+        phase: str,
+        player_id: str,
+        agent_id: str,
+        role: str,
+        observation_hash: str,
+        plan: ActionPlan,
+        raw_output: Optional[str],
+        action_dict: dict,
+        action_source: str,
+        repair_reason: Optional[str],
+        fallback_used: bool,
+        confidence: float,
+        reasoning_summary: str,
+        long_term_memory: dict,
+    ) -> None:
+        memory_ids = []
+        for key in ("self_lessons", "role_lessons", "opponent_style_notes"):
+            for item in (long_term_memory or {}).get(key, []) or []:
+                memory_id = item.get("memory_id") or item.get("lesson_id")
+                if memory_id:
+                    memory_ids.append(memory_id)
+
+        payload = {
+            "agent_id": agent_id,
+            "player_id": player_id,
+            "role": role,
+            "phase": phase,
+            "observation_hash": observation_hash,
+            "policy_suggestion": {
+                "suggested_action_type": plan.action_type,
+                "suggested_target": plan.target,
+                "suggested_reason": plan.reasoning or plan.plan_reason,
+                "confidence": plan.plan_confidence,
+            },
+            "llm_raw_output": raw_output,
+            "parsed_action": action_dict,
+            "final_action": action_dict,
+            "action_source": action_source,
+            "repair_reason": repair_reason,
+            "fallback_used": fallback_used,
+            "confidence": confidence,
+            "reasoning_summary": reasoning_summary,
+            "memory_ids_used": memory_ids,
+        }
+
+        if self.logger and hasattr(self.logger, "log_event"):
+            self.logger.log_event(
+                event_type="agent_decision",
+                game_id=game_id,
+                player_id=agent_id,
+                phase=phase,
+                day=day,
+                payload=payload,
+                visibility="debug",
+            )
+            if repair_reason:
+                self.logger.log_event(
+                    event_type="action_repair",
+                    game_id=game_id,
+                    player_id=agent_id,
+                    phase=phase,
+                    day=day,
+                    payload={
+                        "actor_id": agent_id,
+                        "repair_reason": repair_reason,
+                        "original_action": raw_output,
+                        "action_source": action_source,
+                        "final_action": action_dict,
+                    },
+                    visibility="debug",
+                )
+            if fallback_used:
+                self.logger.log_event(
+                    event_type="action_fallback",
+                    game_id=game_id,
+                    player_id=agent_id,
+                    phase=phase,
+                    day=day,
+                    payload={
+                        "actor_id": agent_id,
+                        "fallback_reason": repair_reason or "unknown_error",
+                        "original_action": raw_output,
+                        "repaired_action": action_dict,
+                        "action_source": action_source,
+                    },
+                    visibility="debug",
+                )
+
+    def _log_action_resolution_event(
+        self,
+        game_id: str,
+        day: int,
+        phase: str,
+        player_id: str,
+        agent_id: str,
+        action_source: str,
+        original_action: Optional[dict],
+        final_action: dict,
+        modified_fields: list,
+        validation_errors: list,
+        warnings: list,
+        repair_reason: Optional[str],
+    ):
+        """P0-9: 记录 action_resolution_event"""
+        import os as _os
+        try:
+            event = {
+                "game_id": game_id,
                 "day": day,
                 "phase": phase,
                 "player_id": player_id,
-                "role": role,
-                "summary": summary,
-            })
+                "agent_id": agent_id,
+                "action_source": action_source,
+                "original_action": original_action,
+                "final_action": final_action,
+                "modified_fields": modified_fields,
+                "validation_errors": validation_errors,
+                "warnings": warnings,
+                "repair_reason": repair_reason,
+            }
+            log_dir = self.log_dir or "logs"
+            _os.makedirs(log_dir, exist_ok=True)
+            event_path = f"{log_dir}/{game_id}_action_resolution_events.jsonl"
+            with open(event_path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(event, ensure_ascii=False) + "\n")
+        except Exception:
+            pass  # 日志失败不应影响游戏

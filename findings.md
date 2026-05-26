@@ -135,3 +135,8 @@
 2. **多Agent系统**：相关论文和框架
 3. **LLM Agent**：GPT-4、Claude等Agent应用
 4. **博弈论**：不完全信息博弈理论
+
+## 2026-05-26 交付改造初始发现
+- 仓库已有 `backend/src/agents/harness`，包含 `agent_harness.py`、`role_policy.py`、`persistent_memory.py`、`memory_retriever.py`、`memory_consolidator.py` 等，可作为决策与记忆接入点。
+- 仓库已有 `backend/src/logs/game_logger.py` 和大量 JSON 对局日志，适合集中同步写入 `game_events`，减少业务代码散落写库。
+- 前端为 CRA，核心入口为 `frontend/src/App.js` 与 `frontend/src/api.js`。

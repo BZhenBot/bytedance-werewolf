@@ -1,5 +1,5 @@
 export const VoteStatsPanel = ({ gameState }) => {
-  const { vote_results = {}, votes = {}, phase } = gameState || {};
+  const { vote_results = {}, votes = {}, phase, abstain_count = 0 } = gameState || {};
   
   const hasVotes = Object.keys(votes).length > 0;
   const hasResults = Object.keys(vote_results).length > 0;
@@ -11,7 +11,9 @@ export const VoteStatsPanel = ({ gameState }) => {
 
   const voteFlows = Object.entries(votes).map(([voter, target]) => ({
     voter: voter.replace('player_', ''),
-    target: target.replace('player_', '')
+    target,
+    targetLabel: target === 'abstain' ? '弃票' : `P${String(target || '').replace('player_', '')}`,
+    isAbstain: target === 'abstain'
   }));
 
   return (
@@ -34,14 +36,19 @@ export const VoteStatsPanel = ({ gameState }) => {
                 {voteFlows.map((flow, index) => (
                   <div 
                     key={index}
-                    className="flex items-center gap-1 px-3 py-1.5 bg-orange-500/20 rounded-lg border border-orange-500/30"
+                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg border ${
+                      flow.isAbstain ? 'bg-slate-500/20 border-slate-500/30' : 'bg-orange-500/20 border-orange-500/30'
+                    }`}
                   >
                     <span className="text-white font-bold text-sm">P{flow.voter}</span>
-                    <span className="text-orange-400">→</span>
-                    <span className="text-white font-bold text-sm">P{flow.target}</span>
+                    <span className={flow.isAbstain ? 'text-slate-300' : 'text-orange-400'}>→</span>
+                    <span className="text-white font-bold text-sm">{flow.targetLabel}</span>
                   </div>
                 ))}
               </div>
+              {abstain_count > 0 && (
+                <p className="mt-2 text-xs text-slate-300">弃票数：{abstain_count}，不计入任何玩家得票。</p>
+              )}
             </div>
           )}
 

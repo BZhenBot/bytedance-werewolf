@@ -43,6 +43,9 @@ class BaseRolePolicy:
         return ActionPlan(
             action_type=observation.available_actions[0] if observation.available_actions else "pass",
             reasoning="base policy default",
+            plan_source="policy_default",
+            plan_confidence=0.1,
+            plan_reason="no role-specific policy; selected deterministic default",
         )
 
     def get_constraints(self, observation: AgentObservation, memory: MemoryState) -> list[str]:
@@ -61,7 +64,7 @@ class WerewolfPolicy(BaseRolePolicy):
 
         if phase == "night":
             plan = self._plan_night_kill(observation, memory, analysis)
-        elif phase == "speech":
+        elif phase in ("speech", "discussion"):
             plan = self._plan_speech(observation, memory, analysis)
         elif phase == "vote":
             plan = self._plan_vote(observation, memory, analysis)
@@ -121,17 +124,35 @@ class WerewolfPolicy(BaseRolePolicy):
             target=fallback,
             reasoning="无明确优先目标，默认选择",
             fallback_target=None,
+            plan_source="policy_default",
+            plan_confidence=0.2 if fallback else 0.1,
+            plan_reason=f"no high-value target found; selected deterministic legal target",
         )
 
     def _plan_speech(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
-        """白天发言：伪装好人，制造可解释怀疑"""
+        """白天发言：伪装好人，必须回应场上指控和声明"""
+        # 构建回应提示
+        response_hints = []
+        # 是否有人指控我？
+        my_evidence = memory.suspicion_evidence.get(obs.player_id, [])
+        if my_evidence:
+            accusers = list(set(e.actor for e in my_evidence))
+            response_hints.append(f"有人指控我: {', '.join(accusers)}，必须在发言中辩解")
+
+        # 场上焦点是谁？
+        if analysis.current_focus:
+            response_hints.append(f"当前焦点: {', '.join(analysis.current_focus)}，表态支持或质疑")
+
         return ActionPlan(
             action_type="speak",
-            reasoning="伪装好人身份，避免暴露狼队友。提出对好人的可解释怀疑。",
+            reasoning="伪装好人身份，避免暴露狼队友。"
+                      "必须回应场上指控和身份声明。"
+                      + " ".join(response_hints) if response_hints else "",
             constraints=[
                 "禁止提及狼队友名字",
                 "禁止使用'我是狼人'、'狼队'、'队友'等词",
                 "发言要像平民一样分析局势",
+                "必须回应场上其他玩家的指控和声明",
             ],
         )
 
@@ -154,7 +175,10 @@ class WerewolfPolicy(BaseRolePolicy):
                 return ActionPlan(action_type="vote", target=target, reasoning="投票非队友")
 
         return ActionPlan(action_type="vote", target=obs.legal_targets[0] if obs.legal_targets else None,
-                          reasoning="无更好选择")
+                          reasoning="无更好选择",
+                          plan_source="policy_default",
+                          plan_confidence=0.2,
+                          plan_reason="no evidence available; selected deterministic legal target")
 
     def get_constraints(self, observation: AgentObservation, memory: MemoryState) -> list[str]:
         return [
@@ -176,7 +200,7 @@ class SeerPolicy(BaseRolePolicy):
 
         if phase == "night":
             return self._plan_check(observation, memory, analysis)
-        elif phase == "speech":
+        elif phase in ("speech", "discussion"):
             return self._plan_speech(observation, memory, analysis)
         elif phase == "vote":
             return self._plan_vote(observation, memory, analysis)
@@ -211,16 +235,57 @@ class SeerPolicy(BaseRolePolicy):
                 return ActionPlan(action_type="check", target=target, reasoning="查验未查验过的玩家")
 
         return ActionPlan(action_type="check", target=obs.legal_targets[0] if obs.legal_targets else None,
-                          reasoning="所有玩家都已查验，随机选择")
+                          reasoning="所有玩家都已查验，随机选择",
+                          plan_source="policy_default",
+                          plan_confidence=0.15,
+                          plan_reason="all players checked; selected deterministic legal target")
 
     def _plan_speech(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
-        """预言家发言：优先报完整验人链"""
+        """预言家发言：按局势决定是否起跳，不能编造"""
         seer_results = obs.private_state.seer_results
-        chain_desc = ", ".join([f"{t}={r}" for t, r in seer_results.items()]) if seer_results else "暂无查验"
+        wolf_results = [target for target, result in seer_results.items() if result == "werewolf"]
+        self_under_pressure = bool(memory.suspicion_evidence.get(obs.player_id))
+        contested_seer = any(
+            claim.get("claimed_role") == "seer"
+            for pid, claim in memory.public_claims.items()
+            if pid != obs.player_id
+        )
+        should_claim = bool(wolf_results or self_under_pressure or contested_seer)
+
+        if seer_results:
+            chain_parts = []
+            for t, r in seer_results.items():
+                t_label = t.replace("player_", "P")
+                r_label = "狼人/查杀" if r in ("werewolf", "狼人") else "好人/金水"
+                chain_parts.append(f"{t_label}={r_label}")
+            chain_desc = " → ".join(chain_parts)
+        else:
+            chain_desc = "暂无查验"
+
+        if should_claim:
+            speech_plan = (
+                f"可以起跳预言家，但只报告必要的真实查验结果：{chain_desc}。"
+                "优先解释为什么今天要公开身份，并把发言重点放在当前投票焦点。"
+            )
+            confidence = 0.8
+        else:
+            speech_plan = (
+                "暂不默认起跳，不要上来完整爆验人链。"
+                "以好人视角分析当天发言和焦点；如需要铺垫，可只用含蓄方式保护金水或怀疑目标。"
+            )
+            confidence = 0.65
 
         return ActionPlan(
             action_type="speak",
-            reasoning=f"报验人链: {chain_desc}。根据场上局势分析可疑玩家。",
+            reasoning=(
+                speech_plan
+                + f" 我的实际查验结果: {seer_results}。"
+                " 我绝不会编造未查验玩家的身份。"
+                " 如果公开身份，只能说实际查验过的目标。"
+            ),
+            plan_source="evidence_based",
+            plan_confidence=confidence,
+            plan_reason="seer should claim selectively based on pressure and check results",
         )
 
     def _plan_vote(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
@@ -242,13 +307,19 @@ class SeerPolicy(BaseRolePolicy):
                 return ActionPlan(action_type="vote", target=pid, reasoning=f"投票可疑玩家{pid}")
 
         return ActionPlan(action_type="vote", target=obs.legal_targets[0] if obs.legal_targets else None,
-                          reasoning="基于分析投票")
+                          reasoning="基于分析投票",
+                          plan_source="policy_default",
+                          plan_confidence=0.2,
+                          plan_reason="no evidence available; selected deterministic legal target")
 
     def get_constraints(self, observation: AgentObservation, memory: MemoryState) -> list[str]:
         return [
             "不能查验自己",
             "不能忘记验人结果",
-            "发言时优先报完整验人链",
+            "发言时不能默认完整爆出验人链；只有查杀、被强推或对跳时才优先起跳",
+            "公开身份时只能报告实际查验过的结果，不要求一次报完全部链",
+            "绝对不能编造未查验玩家的身份信息（包括不能说未查验者是好人或狼人）",
+            "如果多人跳预言家且查验结果矛盾，必须指出并坚持真实验人链",
         ]
 
 
@@ -262,7 +333,7 @@ class WitchPolicy(BaseRolePolicy):
 
         if phase == "night":
             return self._plan_night(observation, memory, analysis)
-        elif phase == "speech":
+        elif phase in ("speech", "discussion"):
             return self._plan_speech(observation, memory, analysis)
         elif phase == "vote":
             return self._plan_vote(observation, memory, analysis)
@@ -289,22 +360,34 @@ class WitchPolicy(BaseRolePolicy):
                 return ActionPlan(action_type="heal", target=night_kill,
                                   reasoning=f"第一夜使用解药救{night_kill}")
 
-        # 有毒药：需充分证据才使用
-        if has_poison and analysis.current_focus:
-            focus = analysis.current_focus[0]
-            evidence_count = len(memory.suspicion_evidence.get(focus, []))
-            if evidence_count >= 3:
-                return ActionPlan(action_type="poison", target=focus,
-                                  reasoning=f"毒{ocus}，有{evidence_count}条怀疑证据")
-            else:
-                return ActionPlan(action_type="pass", reasoning=f"焦点{focus}证据不足({evidence_count}条)，不使用毒药")
+        # 有毒药：只要存在高置信怀疑目标即可出手，避免永远pass
+        if has_poison:
+            poison_candidate = None
+            best_score = 0
+            for pid in obs.legal_targets:
+                evidence_count = len(memory.suspicion_evidence.get(pid, []))
+                score = evidence_count * 2 + (1 if pid in analysis.suspicious_players else 0) + (1 if pid in memory.public_claims else 0)
+                if pid in analysis.trusted_players:
+                    score = 0
+                if score > best_score:
+                    best_score = score
+                    poison_candidate = pid
+            if poison_candidate and best_score >= 3:
+                return ActionPlan(action_type="poison", target=poison_candidate,
+                                  reasoning=f"毒{poison_candidate}，综合怀疑分{best_score}，可合理使用毒药")
+            if poison_candidate and best_score >= 2 and not has_antidote:
+                return ActionPlan(action_type="poison", target=poison_candidate,
+                                  reasoning=f"毒药未用且{poison_candidate}存在中高怀疑，避免一直pass")
 
         return ActionPlan(action_type="pass", reasoning="无合适行动，跳过")
 
     def _plan_speech(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
         return ActionPlan(
             action_type="speak",
-            reasoning="隐藏身份，分析局势。如果已用药可考虑跳身份带队。",
+            reasoning="隐藏身份，分析局势。如果已用药可考虑跳身份带队。"
+                      "必须回应场上身份声明和指控。"
+                      "如果多人跳预言家但查验矛盾，作为女巫要分析谁更可信。"
+                      "夜晚优先根据当前刀口、存活神职压力与历史怀疑决定save/poison/pass，不能固定pass。",
         )
 
     def _plan_vote(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
@@ -318,7 +401,10 @@ class WitchPolicy(BaseRolePolicy):
                 return ActionPlan(action_type="vote", target=focus, reasoning=f"投票焦点玩家{focus}")
 
         return ActionPlan(action_type="vote", target=obs.legal_targets[0] if obs.legal_targets else None,
-                          reasoning="基于分析投票")
+                          reasoning="基于分析投票",
+                          plan_source="policy_default",
+                          plan_confidence=0.2,
+                          plan_reason="no evidence available; selected deterministic legal target")
 
     def get_constraints(self, observation: AgentObservation, memory: MemoryState) -> list[str]:
         return [
@@ -339,7 +425,7 @@ class GuardPolicy(BaseRolePolicy):
 
         if phase == "night":
             return self._plan_guard(observation, memory, analysis)
-        elif phase == "speech":
+        elif phase in ("speech", "discussion"):
             return self._plan_speech(observation, memory, analysis)
         elif phase == "vote":
             return self._plan_vote(observation, memory, analysis)
@@ -376,7 +462,11 @@ class GuardPolicy(BaseRolePolicy):
         return ActionPlan(action_type="pass", reasoning="所有目标都被限制，跳过")
 
     def _plan_speech(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
-        return ActionPlan(action_type="speak", reasoning="隐藏身份，像平民一样发言分析局势")
+        return ActionPlan(
+            action_type="speak",
+            reasoning="隐藏身份，像平民一样发言分析局势。"
+                      "必须回应场上身份声明和指控。",
+        )
 
     def _plan_vote(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
         for pid in analysis.suspicious_players:
@@ -384,7 +474,10 @@ class GuardPolicy(BaseRolePolicy):
                 return ActionPlan(action_type="vote", target=pid, reasoning=f"投票可疑玩家{pid}")
 
         return ActionPlan(action_type="vote", target=obs.legal_targets[0] if obs.legal_targets else None,
-                          reasoning="基于分析投票")
+                          reasoning="基于分析投票",
+                          plan_source="policy_default",
+                          plan_confidence=0.2,
+                          plan_reason="no evidence available; selected deterministic legal target")
 
     def get_constraints(self, observation: AgentObservation, memory: MemoryState) -> list[str]:
         return [
@@ -403,7 +496,7 @@ class HunterPolicy(BaseRolePolicy):
 
         if phase == "hunter_shoot":
             return self._plan_shoot(observation, memory, analysis)
-        elif phase == "speech":
+        elif phase in ("speech", "discussion"):
             return self._plan_speech(observation, memory, analysis)
         elif phase == "vote":
             return self._plan_vote(observation, memory, analysis)
@@ -439,7 +532,8 @@ class HunterPolicy(BaseRolePolicy):
     def _plan_speech(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
         return ActionPlan(
             action_type="speak",
-            reasoning="隐藏身份，被强推时考虑跳猎人身份威慑",
+            reasoning="隐藏身份，被强推时考虑跳猎人身份威慑。"
+                      "必须回应场上身份声明和指控。",
         )
 
     def _plan_vote(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
@@ -448,7 +542,10 @@ class HunterPolicy(BaseRolePolicy):
                 return ActionPlan(action_type="vote", target=pid, reasoning=f"投票可疑玩家{pid}")
 
         return ActionPlan(action_type="vote", target=obs.legal_targets[0] if obs.legal_targets else None,
-                          reasoning="基于分析投票")
+                          reasoning="基于分析投票",
+                          plan_source="policy_default",
+                          plan_confidence=0.2,
+                          plan_reason="no evidence available; selected deterministic legal target")
 
     def get_constraints(self, observation: AgentObservation, memory: MemoryState) -> list[str]:
         return [
@@ -465,7 +562,7 @@ class VillagerPolicy(BaseRolePolicy):
     def plan(self, observation: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
         phase = observation.phase
 
-        if phase == "speech":
+        if phase in ("speech", "discussion"):
             return self._plan_speech(observation, memory, analysis)
         elif phase == "vote":
             return self._plan_vote(observation, memory, analysis)
@@ -473,19 +570,36 @@ class VillagerPolicy(BaseRolePolicy):
         return ActionPlan(action_type=observation.available_actions[0] if observation.available_actions else "pass")
 
     def _plan_speech(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
+        """平民发言：基于证据分析，回应场上身份声明和指控"""
+        response_hints = []
+
+        # 是否有人指控我？
+        my_evidence = memory.suspicion_evidence.get(obs.player_id, [])
+        if my_evidence:
+            accusers = list(set(e.actor for e in my_evidence))
+            response_hints.append(f"有人指控我: {', '.join(accusers)}，需要辩解或澄清")
+
         # 分析焦点和证据
         if analysis.current_focus:
             focus = analysis.current_focus[0]
             evidence_count = len(memory.suspicion_evidence.get(focus, []))
             if evidence_count <= 1:
-                return ActionPlan(
-                    action_type="speak",
-                    reasoning=f"焦点{focus}证据薄弱({evidence_count}条)，需独立判断，不应盲目跟风",
-                )
+                response_hints.append(f"焦点{focus}证据薄弱({evidence_count}条)，需独立判断")
+            else:
+                response_hints.append(f"焦点{focus}有{evidence_count}条证据，需分析是否可信")
+
+        # 场上身份声明需要回应
+        if memory.public_claims:
+            claimers = [pid.replace("player_", "P") for pid in memory.public_claims]
+            response_hints.append(f"场上已跳身份: {', '.join(claimers)}，必须对此表态")
 
         return ActionPlan(
             action_type="speak",
-            reasoning="分析局势，基于证据提出怀疑。不盲目跟风。",
+            reasoning="基于公开证据分析局势，回应场上身份声明和指控。"
+                      + " ".join(response_hints) if response_hints else "",
+            plan_source="evidence_based",
+            plan_confidence=0.8,
+            plan_reason="villager must analyze evidence and respond to claims",
         )
 
     def _plan_vote(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis) -> ActionPlan:
@@ -585,12 +699,15 @@ class VillagerPolicy(BaseRolePolicy):
                     reasoning=f"投票焦点{focus}，基于{focus_evidence}条怀疑证据",
                 )
 
-        # P7: 证据不足，允许低置信 pass
+        # P7: 证据不足，允许低置信 pass (P0-7: pass优先于policy_default vote)
         if best_evidence_count == 0:
             return ActionPlan(
                 action_type="pass",
                 reasoning="当前无充分怀疑证据（所有合法目标suspicion_evidence为0），"
                           "不建议盲目投票。如需投票请在reason_summary中说明证据不足。",
+                plan_source="evidence_based",
+                plan_confidence=0.6,
+                plan_reason="no evidence; pass is better than blind vote",
             )
 
         # P8: 最后一招 — 少量证据但必须投
@@ -599,6 +716,9 @@ class VillagerPolicy(BaseRolePolicy):
             target=best_target,
             reasoning=f"投票{best_target}（证据有限，仅{best_evidence_count}条）。"
                        f"请在reason_summary中引用具体证据，不要使用'多人怀疑'等弱理由。",
+            plan_source="policy_default",
+            plan_confidence=0.3,
+            plan_reason=f"weak evidence ({best_evidence_count} items) but must vote; selected best available target",
         )
 
     def get_constraints(self, observation: AgentObservation, memory: MemoryState) -> list[str]:

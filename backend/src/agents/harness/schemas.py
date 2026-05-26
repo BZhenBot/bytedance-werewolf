@@ -58,6 +58,8 @@ class AgentObservation:
     private_state: PrivateState = field(default_factory=PrivateState)
     identity_state: dict = field(default_factory=dict)  # {agent_id, profile, generation}
     long_term_memory: dict = field(default_factory=dict)  # {self_lessons, role_lessons, opponent_style_notes}
+    discussion_type: str = ""
+    discussion_summary_speaker: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -91,6 +93,8 @@ class AgentObservation:
             },
             "identity_state": self.identity_state,
             "long_term_memory": self.long_term_memory,
+            "discussion_type": self.discussion_type,
+            "discussion_summary_speaker": self.discussion_summary_speaker,
         }
 
 
@@ -107,6 +111,8 @@ class Evidence:
     raw_text: str = ""
     event_id: str = ""
     confidence: float = 0.5
+    evidence_type: str = "suspicion_evidence"
+    allowed_usage: list[str] = field(default_factory=lambda: ["speech_style", "strategy_reminder", "vote_target"])
 
     def to_dict(self) -> dict:
         return {
@@ -116,6 +122,8 @@ class Evidence:
             "raw_text": self.raw_text,
             "event_id": self.event_id,
             "confidence": self.confidence,
+            "evidence_type": self.evidence_type,
+            "allowed_usage": self.allowed_usage,
         }
 
 
@@ -133,6 +141,7 @@ class MemoryState:
     contradictions: list[dict] = field(default_factory=list)
     private_facts: list[dict] = field(default_factory=list)
     self_reflections: list[dict] = field(default_factory=list)
+    used_for: dict[str, list[str]] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -147,6 +156,7 @@ class MemoryState:
             "contradictions": self.contradictions,
             "private_facts": self.private_facts,
             "self_reflections": self.self_reflections,
+            "used_for": self.used_for,
         }
 
 
@@ -194,6 +204,10 @@ class ActionPlan:
     risk_assessment: str = ""
     fallback_target: Optional[str] = None
     constraints: list[str] = field(default_factory=list)
+    # P0-7: plan source tracking
+    plan_source: str = "role_strategy"  # role_strategy/evidence_based/policy_default
+    plan_confidence: float = 0.5
+    plan_reason: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -203,6 +217,9 @@ class ActionPlan:
             "risk_assessment": self.risk_assessment,
             "fallback_target": self.fallback_target,
             "constraints": self.constraints,
+            "plan_source": self.plan_source,
+            "plan_confidence": self.plan_confidence,
+            "plan_reason": self.plan_reason,
         }
 
 
@@ -217,6 +234,7 @@ class ValidationResult:
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     repair_hint: str = ""
+    repair_suggestion: dict = field(default_factory=dict)  # P0-2: 建议的修复方案
 
     def to_dict(self) -> dict:
         return {
@@ -224,6 +242,7 @@ class ValidationResult:
             "errors": self.errors,
             "warnings": self.warnings,
             "repair_hint": self.repair_hint,
+            "repair_suggestion": self.repair_suggestion,
         }
 
 
@@ -253,6 +272,13 @@ class DecisionTrace:
     reason_summary: str = ""
     latency_ms: int = 0
     tokens: dict = field(default_factory=dict)
+    # P0-1 ActionResolution metadata
+    action_source: str = "llm_raw"
+    repair_applied: bool = False
+    modified_fields: list[str] = field(default_factory=list)
+    repair_reason: Optional[str] = None
+    original_action: Optional[dict] = None
+    warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -275,6 +301,12 @@ class DecisionTrace:
             "reason_summary": self.reason_summary,
             "latency_ms": self.latency_ms,
             "tokens": self.tokens,
+            "action_source": self.action_source,
+            "repair_applied": self.repair_applied,
+            "modified_fields": self.modified_fields,
+            "repair_reason": self.repair_reason,
+            "original_action": self.original_action,
+            "warnings": self.warnings,
         }
 
 

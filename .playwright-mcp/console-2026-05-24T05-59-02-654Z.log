@@ -1,0 +1,44 @@
+[     101ms] [WARNING] cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation @ https://cdn.tailwindcss.com/:63
+[     129ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:3000/static/js/bundle.js:32306
+[  238937ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed:  @ http://localhost:3000/static/js/bundle.js:37224
+[  238937ms] [ERROR] WebSocket connection to 'ws://localhost:8000/ws/games/f46bd353' failed:  @ http://localhost:3000/static/js/bundle.js:5337
+[  240144ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[  240144ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[  245145ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[  245145ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[  250143ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[  250143ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[  255144ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[  255144ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[  260145ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[  260145ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[  265145ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[  265145ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[  270146ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[  270146ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[  275146ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[  275146ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[  280146ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[  280146ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[  285146ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[  285146ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229

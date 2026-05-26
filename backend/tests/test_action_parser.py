@@ -88,30 +88,38 @@ def test_invalid_action_type_fallback(basic_observation):
 
 
 def test_invalid_target_fallback(basic_observation):
-    """测试非法target触发fallback"""
+    """测试非法target会被确定性修复（deterministic_repair）"""
     raw_output = json.dumps({
         "action_type": "kill",
-        "target": "player_1",  # 狼人不能杀自己
-        "reason_summary": "我要杀自己"
+        "target": "player_1",  # player_1不在legal_targets中
+        "reason_summary": "我要杀player_1"
     })
-    
+
     action, retry_count, fallback_used = ActionParser.parse(raw_output, basic_observation, retry_on_failure=False, strict=True)
-    
-    assert fallback_used is True
-    assert "不在合法目标列表中" in action.validation_errors[0]
+
+    # 确定性修复：target被替换为legal_targets[0]
+    assert fallback_used is False
+    assert action.action_source == "deterministic_repair"
+    assert action.repair_applied is True
+    assert "target" in action.modified_fields
+    assert action.target in basic_observation.legal_targets
 
 
 def test_missing_required_field_fallback(basic_observation):
-    """测试缺少必填字段触发fallback"""
+    """测试缺少必填字段被确定性修复（deterministic_repair）"""
     raw_output = json.dumps({
         "action_type": "kill",
         # 缺少target字段
         "reason_summary": "我要杀一个人"
     })
-    
+
     action, retry_count, fallback_used = ActionParser.parse(raw_output, basic_observation, retry_on_failure=False, strict=True)
-    
-    assert fallback_used is True
+
+    # 确定性修复：target被注入legal_targets[0]
+    assert fallback_used is False
+    assert action.action_source == "deterministic_repair"
+    assert action.repair_applied is True
+    assert action.target in basic_observation.legal_targets
 
 
 def test_fallback_action_is_valid(basic_observation):
@@ -163,15 +171,19 @@ def test_speak_action_validation():
         output_schema={}
     )
     
-    # 缺少public_message
+    # 缺少public_message → deterministic_repair 注入默认消息
     raw_output = json.dumps({
         "action_type": "speak",
         "reason_summary": "我是好人"
     })
-    
+
     action, _, fallback_used = ActionParser.parse(raw_output, obs, retry_on_failure=False, strict=True)
-    
-    assert fallback_used is True
+
+    # 确定性修复：注入默认public_message
+    assert fallback_used is False
+    assert action.action_source == "deterministic_repair"
+    assert "public_message" in action.modified_fields
+    assert action.public_message is not None
     
     # 合法发言
     raw_output = json.dumps({

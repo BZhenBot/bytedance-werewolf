@@ -99,7 +99,20 @@ graph TB
 - Node.js 16+
 - npm 或 yarn
 
-### 后端启动
+### 一键安装 & 启动
+
+```bash
+# 安装所有依赖
+make install
+
+# 启动后端（终端 1）
+make backend
+
+# 启动前端（终端 2）
+make frontend
+```
+
+### 后端启动（手动）
 
 ```bash
 cd backend
@@ -118,7 +131,7 @@ cp .env.example .env
 
 ```bash
 # 运行单局游戏
-python scripts/run_single_game.py --max-days 3
+python3 scripts/run_single_game.py --max-days 3
 ```
 
 ### 真实 LLM 配置
@@ -142,7 +155,7 @@ DEEPSEEK_API_KEY=your-deepseek-key
 
 ```bash
 # 使用真实 LLM 运行单局游戏
-python scripts/run_single_game.py --use-real-llm --max-days 3
+python3 scripts/run_single_game.py --use-real-llm --max-days 3
 ```
 
 ### 前端启动
@@ -170,30 +183,30 @@ npm start
 cd backend
 
 # FakeLLM 模式（默认）
-python scripts/run_single_game.py --max-days 3
+python3 scripts/run_single_game.py --max-days 3
 
 # 真实 LLM 模式
-python scripts/run_single_game.py --use-real-llm --max-days 3
+python3 scripts/run_single_game.py --use-real-llm --max-days 3
 ```
 
 ### 批量游戏运行
 
 ```bash
 # FakeLLM 批量
-python scripts/run_batch_games.py --num-games 5 --max-days 5
+python3 scripts/run_batch_games.py --num-games 5 --max-days 5
 
 # 真实 LLM 批量
-python scripts/run_batch_games.py --use-real-llm --num-games 3 --max-days 3
+python3 scripts/run_batch_games.py --use-real-llm --num-games 3 --max-days 3
 ```
 
 ### 复盘报告生成
 
 ```bash
 # 为最新游戏生成复盘
-python scripts/generate_review.py --latest
+python3 scripts/generate_review.py --latest
 
 # 或指定游戏 ID
-python scripts/generate_review.py --game-id <game-id>
+python3 scripts/generate_review.py --game-id <game-id>
 ```
 
 复盘报告会生成在 `backend/reports/` 目录下，包含 JSON 和 Markdown 两种格式。
@@ -203,7 +216,7 @@ python scripts/generate_review.py --game-id <game-id>
 ```bash
 # 运行所有测试
 cd backend
-python -m pytest tests/ -v
+python3 -m pytest tests/ -v
 ```
 
 ---
@@ -212,60 +225,53 @@ python -m pytest tests/ -v
 
 ```
 bytesdance-werewolf/
+├── AGENTS.md                  # 所有 coding agent 行为规范（硬规则）
+├── CLAUDE.md                  # Claude Code 工作指南
+├── Makefile                   # 本地开发快捷命令
+├── shared/
+│   └── api-contract.md        # 前后端 API 共享契约（唯一真相源）
+├── .github/
+│   ├── workflows/ci.yml       # CI 自动检查（测试+构建）
+│   └── pull_request_template.md
 ├── backend/
 │   ├── src/
-│   │   ├── agents/         # 智能体实现
+│   │   ├── agents/            # 智能体实现
 │   │   │   ├── player_agent.py      # 统一玩家智能体
 │   │   │   ├── prompt_builder.py    # 提示词构建
 │   │   │   ├── action_parser.py     # 动作解析
 │   │   │   └── llm_integration.py   # LLM 集成
-│   │   ├── api/            # API 和 WebSocket
+│   │   ├── api/               # API 和 WebSocket
 │   │   │   └── app.py              # FastAPI 应用
-│   │   ├── communication/  # 通信和信息控制
+│   │   ├── communication/     # 通信和信息控制
 │   │   │   ├── information_filter.py # 信息过滤
 │   │   │   └── message_bus.py      # 消息总线
-│   │   ├── game/           # 游戏核心
+│   │   ├── game/              # 游戏核心
 │   │   │   ├── game_engine.py      # 游戏引擎
 │   │   │   ├── phase_manager.py    # 阶段管理
 │   │   │   ├── role_manager.py     # 角色管理
 │   │   │   └── models.py           # 数据模型
-│   │   ├── evaluation/     # 评估和复盘
+│   │   ├── evaluation/        # 评估和复盘
 │   │   │   ├── reviewer.py         # 复盘生成
 │   │   │   └── metrics.py          # 指标统计
-│   │   └── logs/           # 日志系统
+│   │   └── logs/              # 日志系统
 │   │       └── game_logger.py      # 游戏日志
-│   ├── prompts/            # Prompt 配置
-│   │   ├── role_prompts.yaml       # 角色提示词
-│   │   └── prompt_version.json     # Prompt 版本
-│   ├── tests/              # 测试用例 (81个)
-│   ├── scripts/            # 实用脚本
-│   ├── logs/               # 游戏日志输出
-│   ├── reports/            # 报告输出
+│   ├── prompts/               # Prompt 配置
+│   ├── tests/                 # 后端测试用例
+│   ├── scripts/               # 实用脚本
 │   ├── requirements.txt
 │   ├── .env.example
 │   └── .gitignore
 ├── frontend/
 │   ├── src/
-│   │   ├── components/     # React 组件
-│   │   │   ├── GameHeader.js
-│   │   │   ├── PlayerPanel.js
-│   │   │   ├── GameEventTimeline.js
-│   │   │   ├── LLMStatsPanel.js
-│   │   │   └── ...
-│   │   ├── hooks/          # 自定义 Hooks
+│   │   ├── components/        # React 组件
+│   │   ├── hooks/             # 自定义 Hooks
 │   │   │   └── useGameState.js
 │   │   └── App.js
-│   ├── build/              # 构建输出
 │   ├── package.json
+│   ├── .env.example
 │   └── ...
-├── docs/                   # 文档
-│   ├── README.md          # 本文档
-│   ├── DEMO_GUIDE.md      # 演示指南
-│   ├── ARCHITECTURE.md    # 架构详解
-│   ├── ACCEPTANCE_CHECKLIST.md # 验收清单
-│   ├── REAL_LLM_SETUP.md  # 真实 LLM 配置
-│   └── ...
-├── logs/                   # 根目录日志
+├── docs/                      # 文档
+├── docker-compose.yml         # Docker 部署（可选）
 └── README.md
 ```
 
@@ -291,14 +297,110 @@ bytesdance-werewolf/
 
 | 项目 | 状态 | 说明 |
 |------|------|------|
-| 后端测试 | ✅ 81/81 通过 | 所有测试用例通过 |
-| FakeLLM 单局 | ✅ 完成 | 成功运行，无 Fallback |
-| FakeLLM 批量 | ✅ 完成 | 5 局游戏全部成功 |
-| 真实 LLM 单局 | ✅ 完成 | DeepSeek API 集成验证 |
+| 后端测试 | ✅ 290 passed, 1 skipped | `cd backend && python3 -m pytest -q` |
+| FakeLLM 单局 | ✅ 完成 | `python3 scripts/run_single_game.py --use-fake-llm --max-days 2` |
+| FakeLLM 批量 | ✅ 完成 | `python3 scripts/run_batch_games.py --num-games 1 --max-workers 1 --max-days 2` |
+| 真实 LLM 批量 | ✅ 通过 | `python3 scripts/run_batch_games.py --use-real-llm --num-games 1 --max-workers 1 --max-days 2`，样本 `482fe406` |
+| 真实 LLM 单局 | ✅ 通过 | `python3 scripts/run_single_game.py --use-real-llm --max-days 2`，样本 `7fa8622e` |
 | LLM Token 统计 | ✅ 完成 | 完整的 Token 和费用统计 |
 | 复盘报告 | ✅ 完成 | JSON + Markdown 格式 |
-| 前端构建 | ✅ 通过 | `npm run build` 成功 |
-| 安全审计 | ✅ 通过 | 无 API Key 泄露 |
+| 前端测试/构建 | ✅ 通过 | `npm test -- --watchAll=false`、`npm run build` |
+| 信息隔离 | ✅ 通过 | public History API 不返回 private/debug 事件 |
+
+---
+
+## 🔗 前后端联调
+
+### 快速启动
+
+```bash
+# 方式1：使用 Makefile（需要两个终端）
+# 终端 1
+make backend
+
+# 终端 2
+make frontend
+
+# 方式2：手动启动
+# 终端 1
+cd backend && python3 -m src.api.app
+
+# 终端 2
+cd frontend && npm start
+```
+
+### 联调说明
+
+- 后端运行在 `http://localhost:8000`，提供 REST API + WebSocket
+- 前端运行在 `http://localhost:3000`，通过 `REACT_APP_API_BASE_URL` 环境变量连接后端
+- 前端默认连接真实后端（`REACT_APP_USE_MOCK=false`）
+- Mock 模式需显式开启（`REACT_APP_USE_MOCK=true`），UI 中会显示黄色警告条
+
+### 环境变量
+
+**后端**：复制 `backend/.env.example` 为 `backend/.env`
+**前端**：复制 `frontend/.env.example` 为 `frontend/.env`
+
+前端核心变量：
+- `REACT_APP_API_BASE_URL` — 后端地址，默认 `http://localhost:8000`
+- `REACT_APP_USE_MOCK` — Mock 模式开关，默认 `false`
+
+---
+
+## 📋 API 契约
+
+前后端接口契约定义在：**[shared/api-contract.md](shared/api-contract.md)**
+
+此文件是前后端协同开发的**唯一真相源**，定义了：
+- 数据结构（`GameState`、`PlayerState`、`GameEvent`、`DebugInfo`）
+- REST API 接口（创建对局、获取状态、推进阶段、事件流、Debug）
+- WebSocket 通信协议
+- 信息隔离规则
+
+⚠️ **重要**：任何 API 变更必须同步更新此文件。
+
+---
+
+## 🌿 分支与 PR 流程
+
+### 分支规则
+
+- `main` 分支保护，**禁止直接提交**
+- 所有变更通过 feature/fix 分支 + PR 合并
+- 分支命名：`feature/<描述>`、`fix/<描述>`、`cleanup/<描述>`
+
+### PR 流程
+
+1. 创建分支 → 提交代码
+2. 推送并创建 PR（使用 PR 模板）
+3. CI 自动运行（后端测试 + 前端构建）
+4. Code Review 通过后合并
+
+### 提交前检查
+
+```bash
+# 后端测试
+make test
+
+# 前端构建
+make build
+```
+
+---
+
+## ✅ 最小验收路径
+
+```text
+1. 启动 backend：make backend（或 cd backend && python3 -m src.api.app）
+2. 启动 frontend：make frontend（或 cd frontend && npm start）
+3. 打开浏览器 http://localhost:3000
+4. 点击 "开始游戏" 创建一局游戏
+5. 页面显示玩家列表（右侧面板）
+6. 点击推进阶段按钮
+7. phase/day/round 状态更新
+8. timeline 出现新事件
+9. 切换到 debug 视角查看角色和统计信息
+```
 
 ---
 
@@ -331,7 +433,7 @@ bytesdance-werewolf/
 
 - 自进化机制（从复盘学习优化策略）
 - 多人对战模式（人类 vs AI）
-- 更多角色扩展（白痴、猎人等）
+- 更多角色扩展（白痴等）
 - WebSocket 实时游戏平台
 
 ---
@@ -345,3 +447,122 @@ bytesdance-werewolf/
 ## 🤝 致谢
 
 感谢所有为项目做出贡献的开发者！
+
+---
+
+## 比赛交付级持久化闭环
+
+### 数据库
+
+项目默认使用 SQLite 保存对局全过程与 Agent Memory：
+
+- 默认地址：`sqlite:///data/werewolf_arena.db`
+- 默认文件：`data/werewolf_arena.db`
+- 可通过环境变量覆盖：`DATABASE_URL`
+
+初始化数据库：
+
+```bash
+cd backend
+python3 -m src.db.init_db
+```
+
+核心表：
+
+- `games`：每局游戏 metadata、状态、胜方、摘要。
+- `game_events`：发言、投票、夜间行动、Agent 决策、repair/fallback、memory 事件。
+- `agent_memories`：跨局长期记忆，替代仅依赖 JSON 文件的存储方式。
+- `agent_memory_usage`：记录 memory 何时被检索、注入 prompt 或局后更新。
+
+### 运行一局并保存历史
+
+```bash
+cd backend
+python3 scripts/run_single_game.py --use-fake-llm
+```
+
+运行时 `GameLogger` 会同步写入 JSON 日志和 SQLite。数据库写入失败不会中断游戏，但会写入后端 warning 日志。
+
+### 查看历史对局与 Memory
+
+启动后端：
+
+```bash
+cd backend
+uvicorn src.api.app:app --reload
+```
+
+启动前端：
+
+```bash
+cd frontend
+npm start
+```
+
+前端顶部导航包含：
+
+- `Live Game`：实时观战。
+- `History`：历史对局列表、单局时间线、Agent 决策记录。
+- `Agent Memory`：Agent 长期记忆与 usage timeline。
+- `Reports / Evaluation`：批量评测入口说明。
+
+### History API
+
+- `GET /api/history/games`
+- `GET /api/history/games/{game_id}`
+- `GET /api/history/games/{game_id}/events`
+- `GET /api/history/games/{game_id}/decisions`
+
+`events` 默认 `visibility=public`，不会返回 private/debug 事件；`visibility=debug` 用于答辩展示完整链路。
+
+### 投票与猎人规则
+
+- 投票阶段支持弃票：`target=null`、`target="abstain"`、`pass` 或 `弃票` 都会被规范化为弃票。
+- 弃票写入 `vote` 事件，`payload.is_abstain=true`，并计入 `vote_result.abstain_count`；弃票不计入任何玩家得票。
+- 投票结算支持全部弃票、唯一最高票、平票、弃票与有效票混合；死亡玩家不能投票，不能投给死亡或不存在玩家。
+- 猎人仅在“被投票放逐”后进入 `hunter_shoot` 阶段，可选择射击一名存活玩家或不开枪。
+- 当前项目规则不支持猎人夜间死亡或女巫毒杀后开枪；该限制保留为显式规则边界。
+- 前端 `Live Game` 的投票面板提供“全员弃票”，History 时间线可读展示弃票、投票结算与猎人开枪/不开枪事件。
+
+### Memory API
+
+- `GET /api/memory/agents`
+- `GET /api/memory/agents/{agent_id}`
+- `GET /api/memory/agents/{agent_id}/usage`
+
+旧 JSON memory 可导入数据库：
+
+```bash
+cd backend
+python3 scripts/import_memory_json_to_db.py --memory-dir data/memory
+```
+
+### 批量评测
+
+```bash
+cd backend
+python3 scripts/run_batch_games.py --num-games 10 --max-workers 2
+```
+
+批量运行会生成：
+
+- `reports/batch_{timestamp}_metrics.json`
+- `reports/batch_{timestamp}_report.md`
+
+报告包含胜率、平均天数、fallback/repair/action_source 分布、memory usage、数据库记录数、token 统计，以及 `vote_count`、`abstain_count`、`vote_result_count`、`vote_tie_count`、`hunter_shoot_count`。
+
+### 比赛演示流程
+
+1. `cd backend && python3 -m src.db.init_db`
+2. `cd backend && uvicorn src.api.app:app --reload`
+3. `cd frontend && npm start`
+4. 在 `Live Game` 创建并推进对局。
+5. 切换到 `History` 查看时间线与决策链路。
+6. 切换到 `Agent Memory` 查看长期记忆和 prompt 注入记录。
+7. 运行 `python3 scripts/run_batch_games.py --num-games 10 --max-workers 2` 生成评测报告。
+
+
+## 自由讨论阶段
+- 白天发言后、投票前新增 `DISCUSSION` 阶段。
+- 讨论事件会写入日志、数据库与 History 时间线。
+- 真实 LLM 与 FakeLLM 都支持该阶段。

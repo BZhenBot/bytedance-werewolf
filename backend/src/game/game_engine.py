@@ -1,5 +1,6 @@
 from typing import List, Dict, Optional, Any, Tuple
 import asyncio
+import re
 from .role_manager import Role, Team, Player, RoleManager
 from .phase_manager import GamePhase, NightPhase, PhaseManager, phase_to_str
 from .models import GameState, Observation, Action, ActionType
@@ -7,6 +8,8 @@ from ..communication.message_bus import MessageBus, MessageType
 from ..communication.information_filter import InformationFilter
 from ..communication.information_control import InformationControl
 from ..agents.player_agent import PlayerAgent
+from ..agents.harness.agent_harness import AgentHarness
+from ..agents.llm_integration import llm_client
 from ..logs.game_logger import GameLogger
 
 
@@ -14,6 +17,8 @@ from ..logs.game_logger import GameLogger
 
 
 class GameEngine:
+    ABSTAIN_TARGET = "abstain"
+
     def __init__(
         self, 
         logger: GameLogger, 
@@ -39,6 +44,13 @@ class GameEngine:
         
         # 玩家Agent字典
         self.player_agents: Dict[str, PlayerAgent] = {}
+        self.last_night_actions_summary: Dict[str, Any] = {}
+
+    @classmethod
+    def is_abstain_target(cls, target_id: Optional[str]) -> bool:
+        if target_id is None:
+            return True
+        return str(target_id).strip().lower() in {"", cls.ABSTAIN_TARGET, "pass", "弃票"}
     
     def on_phase_change(self, phase: GamePhase, night_subphase: Optional[NightPhase]) -> None:
         self.logger.log_phase_change(self.game_id, phase, night_subphase)
@@ -51,17 +63,22 @@ class GameEngine:
         self.player_agents = {}
         
         role_assignments = RoleManager.assign_roles(player_ids)
+
+        # 创建AgentHarness实例（所有PlayerAgent共享）
+        harness = AgentHarness(llm_client=llm_client) if self.use_unified_player_agent else None
+
         for player_id, role in role_assignments.items():
             self.state.players[player_id] = Player(player_id, role)
             self.logger.log_role_assignment(game_id, player_id, role)
-            
-            # 初始化PlayerAgent
+
+            # 初始化PlayerAgent（使用Harness管道）
             if self.use_unified_player_agent:
                 self.player_agents[player_id] = PlayerAgent(
                     player_id=player_id,
                     role=role,
                     logger=self.logger,
-                    use_legacy_agent=self.use_legacy_agent
+                    use_legacy_agent=False,  # Harness模式不需要Legacy fallback
+                    harness=harness,
                 )
         
         self.message_bus.broadcast_game_start(self.game_id, role_assignments)
@@ -154,13 +171,15 @@ class GameEngine:
             if self.state.night_kill_target != self.state.night_heal_target:
                 eliminated.append(self.state.night_kill_target)
                 self.state.players[self.state.night_kill_target].killed_at_night = True
+                self.state.players[self.state.night_kill_target].death_cause = "night_kill"
                 self.state.players[self.state.night_kill_target].alive = False
             else:
                 night_actions_summary['healed_target'] = self.state.night_kill_target
         
-        if self.state.night_poison_target:
+        if self.state.night_poison_target and self.state.night_poison_target not in eliminated:
             eliminated.append(self.state.night_poison_target)
             self.state.players[self.state.night_poison_target].poisoned = True
+            self.state.players[self.state.night_poison_target].death_cause = "witch_poison"
             self.state.players[self.state.night_poison_target].alive = False
         
         # 对每个被淘汰的玩家验证预言家的查验
@@ -179,8 +198,9 @@ class GameEngine:
         
         for player_id in eliminated:
             self.state.eliminated_players.append(player_id)
-            self.message_bus.broadcast_player_eliminated(self.game_id, player_id, "night")
-            self.logger.log_player_eliminated(self.game_id, player_id, "night")
+            cause = self.state.players[player_id].death_cause or "night_kill"
+            self.message_bus.broadcast_player_eliminated(self.game_id, player_id, cause)
+            self.logger.log_player_eliminated(self.game_id, player_id, cause)
         
         # 记录夜晚阶段结算
         self.logger.log_phase_resolution(
@@ -190,9 +210,127 @@ class GameEngine:
             night_actions=night_actions_summary
         )
         
+        self.last_night_actions_summary = night_actions_summary.copy()
         self.state.guard_last_target = self.state.night_guard_target
         self.reset_night_state()
         return eliminated
+
+    def build_day_opening_summary(self, eliminated: List[str]) -> str:
+        day = self.round_number
+        if eliminated:
+            deaths = "、".join(pid.replace("player_", "P") for pid in eliminated)
+            return f"第{day}天开始，昨夜死亡：{deaths}。今天先围绕刀口、守救可能和昨日发言矛盾展开。"
+        return f"第{day}天开始，昨夜平安夜。今天需要重点讨论平安夜成因，并从昨日发言和投票倾向里找新增焦点。"
+
+    def build_vote_rally_summary(self) -> str:
+        day = self.round_number
+        speeches = [
+            event for event in self.state.history
+            if event.get("type") == "public_speech"
+            and event.get("day", event.get("round_number")) == day
+        ]
+        if not speeches:
+            return f"第{day}天发言结束，尚无有效公开发言，进入投票前请谨慎处理分歧。"
+
+        speakers = [event.get("player_id", "").replace("player_", "P") for event in speeches if event.get("player_id")]
+        latest = speeches[-1].get("content", "")
+        latest_summary = latest[:60] + ("..." if len(latest) > 60 else "")
+        return (
+            f"第{day}天发言结束，已发言：{'、'.join(speakers)}。"
+            f"投票前请围绕最新争议收束，最后一段焦点是：{latest_summary}"
+        )
+
+    def select_discussion_participants(self, max_participants: int = 4) -> List[Dict[str, Any]]:
+        """选择性自由讨论：只选择需要回应/追问/收束的存活玩家。"""
+        alive = set(self.get_alive_player_ids())
+        day = self.round_number
+        speeches = [
+            event for event in self.state.history
+            if event.get("type") in ("public_speech", "speech")
+            and event.get("day", event.get("round_number")) == day
+        ]
+        if not speeches:
+            self.state.discussion_order = []
+            self.state.discussion_summary_speaker = None
+            return []
+
+        accusation_counts: Dict[str, int] = {}
+        accusers: Dict[str, List[str]] = {}
+        for event in speeches:
+            speaker = event.get("speaker_id") or event.get("player_id")
+            content = str(event.get("content", ""))
+            if not speaker:
+                continue
+            if not any(keyword in content for keyword in ("怀疑", "质疑", "可疑", "像狼", "是狼", "矛盾", "带票", "投")):
+                continue
+            mentioned_players = set(re.findall(r"player_\d+|p\d+", content, flags=re.IGNORECASE))
+            for match in re.findall(r"P(\d+)", content, flags=re.IGNORECASE):
+                if f"player_{match}" in alive:
+                    mentioned_players.add(f"player_{match}")
+                if f"p{match}" in alive:
+                    mentioned_players.add(f"p{match}")
+            normalized_targets = set()
+            for target in mentioned_players:
+                if target.startswith("p") and not target.startswith("player_"):
+                    suffix = target[1:]
+                    normalized_targets.add(target)
+                    normalized_targets.add(f"player_{suffix}")
+                else:
+                    normalized_targets.add(target)
+            for target in normalized_targets:
+                if target in alive and target != speaker:
+                    accusation_counts[target] = accusation_counts.get(target, 0) + 1
+                    accusers.setdefault(target, []).append(speaker)
+
+        if not accusation_counts:
+            self.state.discussion_order = []
+            self.state.discussion_summary_speaker = None
+            return []
+
+        participants: List[Dict[str, Any]] = []
+        selected = set()
+        ranked_targets = sorted(accusation_counts, key=lambda pid: (-accusation_counts[pid], pid))
+
+        for target in ranked_targets[:2]:
+            participants.append({
+                "player_id": target,
+                "discussion_type": "defend_self",
+                "target": accusers.get(target, [None])[0],
+                "reason": f"被{accusation_counts[target]}次质疑，优先回应",
+            })
+            selected.add(target)
+
+        for target in ranked_targets[:2]:
+            for accuser in accusers.get(target, []):
+                if accuser in alive and accuser not in selected and len(participants) < max_participants - 1:
+                    participants.append({
+                        "player_id": accuser,
+                        "discussion_type": "challenge",
+                        "target": target,
+                        "reason": f"向{target}追问",
+                    })
+                    selected.add(accuser)
+                    break
+
+        summary_speaker = next(
+            (pid for pid in reversed([e.get("player_id") or e.get("speaker_id") for e in speeches]) if pid in alive and pid not in selected),
+            None,
+        )
+        if summary_speaker and len(participants) < max_participants:
+            participants.append({
+                "player_id": summary_speaker,
+                "discussion_type": "summarize",
+                "target": None,
+                "reason": "系统指定唯一总结/收尾玩家",
+            })
+        elif participants:
+            participants[-1]["discussion_type"] = "summarize"
+            participants[-1]["reason"] = "系统指定唯一总结/收尾玩家"
+            summary_speaker = participants[-1]["player_id"]
+
+        self.state.discussion_order = participants
+        self.state.discussion_summary_speaker = summary_speaker
+        return participants
     
     def reset_night_state(self) -> None:
         self.state.night_kill_target = None
@@ -219,9 +357,11 @@ class GameEngine:
             return False
         
         self.state.wolf_votes[wolf_id] = target_id
+        self.state.night_kill_target = self._calculate_wolf_consensus_target()
         self.logger.log_event(self.game_id, 'wolf_vote', {
             'wolf_id': wolf_id,
-            'target_id': target_id
+            'target_id': target_id,
+            'provisional_target': self.state.night_kill_target
         })
         # 同时记录 night_action 日志
         actor_role = self.state.players[wolf_id].role.value
@@ -229,6 +369,21 @@ class GameEngine:
                                      actor=wolf_id, role=actor_role, 
                                      day=self.round_number, phase="night")
         return True
+
+    def _calculate_wolf_consensus_target(self) -> Optional[str]:
+        vote_counts: Dict[str, int] = {}
+        for target_id in self.state.wolf_votes.values():
+            if self.state.players.get(target_id) and self.state.players[target_id].alive:
+                vote_counts[target_id] = vote_counts.get(target_id, 0) + 1
+        if not vote_counts:
+            return None
+        max_votes = max(vote_counts.values())
+        top_candidates = [target for target, count in vote_counts.items() if count == max_votes]
+        if len(top_candidates) == 1:
+            return top_candidates[0]
+        if self.state.wolf_leader and self.state.wolf_leader in self.state.wolf_votes:
+            return self.state.wolf_votes[self.state.wolf_leader]
+        return sorted(top_candidates)[0]
     
     def resolve_wolf_votes(self) -> Dict[str, Any]:
         """
@@ -330,35 +485,147 @@ class GameEngine:
     
     def process_vote(self) -> Optional[str]:
         vote_counts: Dict[str, int] = {}
+        abstain_count = 0
         for voter, target in self.state.votes.items():
-            if self.state.players[voter].alive:
-                vote_counts[target] = vote_counts.get(target, 0) + 1
+            voter_player = self.state.players.get(voter)
+            if not voter_player or not voter_player.alive:
+                continue
+            if self.is_abstain_target(target):
+                abstain_count += 1
+                continue
+            target_player = self.state.players.get(target)
+            if not target_player or not target_player.alive:
+                continue
+            vote_counts[target] = vote_counts.get(target, 0) + 1
         
         if not vote_counts:
+            result_type = "all_abstain" if abstain_count else "no_valid_votes"
+            self.state.vote_attempts += 1
+            self.logger.log_vote_tie(self.game_id, [], vote_counts, abstain_count)
+            self.logger.log_vote_result(
+                self.game_id,
+                vote_counts=vote_counts,
+                abstain_count=abstain_count,
+                eliminated=None,
+                result_type=result_type,
+                top_candidates=[],
+            )
+            self.state.last_vote_result = {
+                "vote_counts": vote_counts,
+                "abstain_count": abstain_count,
+                "eliminated": None,
+                "result_type": result_type,
+                "top_candidates": [],
+            }
+            self.state.history.append({
+                "type": "vote_result",
+                "vote_counts": vote_counts,
+                "abstain_count": abstain_count,
+                "eliminated": None,
+                "result_type": result_type,
+                "top_candidates": [],
+                "day": self.round_number,
+                "phase": "vote",
+            })
+            self.state.votes = {}
+            if self.state.vote_attempts >= 2:
+                self.state.vote_attempts = 0
+                self.state.vote_max_retries_reached = True
+            self.state.votes = {}
+            self.state.pending_hunter_shooter = None if not self.state.pending_hunter_shooter else self.state.pending_hunter_shooter
             return None
         
         max_votes = max(vote_counts.values())
         top_candidates = [target for target, count in vote_counts.items() if count == max_votes]
         
         if len(top_candidates) > 1:
-            self.logger.log_vote_tie(self.game_id, top_candidates)
+            self.state.vote_attempts += 1
+            self.logger.log_vote_tie(self.game_id, top_candidates, vote_counts, abstain_count)
+            self.logger.log_vote_result(
+                self.game_id,
+                vote_counts=vote_counts,
+                abstain_count=abstain_count,
+                eliminated=None,
+                result_type="tie",
+                top_candidates=top_candidates,
+            )
+            self.state.last_vote_result = {
+                "vote_counts": vote_counts,
+                "abstain_count": abstain_count,
+                "eliminated": None,
+                "result_type": "tie",
+                "top_candidates": top_candidates,
+            }
+            self.state.history.append({
+                "type": "vote_result",
+                "vote_counts": vote_counts,
+                "abstain_count": abstain_count,
+                "eliminated": None,
+                "result_type": "tie",
+                "top_candidates": top_candidates,
+                "day": self.round_number,
+                "phase": "vote",
+            })
             self.state.votes = {}
+            if self.state.vote_attempts >= 2:
+                self.state.vote_attempts = 0
+                self.state.vote_max_retries_reached = True
+                self.logger.log_event(self.game_id, "vote_max_retries", {
+                    "message": "平票达到最大重试次数，无人被淘汰",
+                    "candidates": top_candidates,
+                    "day": self.phase_manager.day_count
+                })
+            self.state.votes = {}
+            self.state.pending_hunter_shooter = None if not self.state.pending_hunter_shooter else self.state.pending_hunter_shooter
             return None
         
         eliminated = top_candidates[0]
+        self.state.vote_attempts = 0
+        self.state.vote_max_retries_reached = False
         self.state.players[eliminated].voted_out = True
+        self.state.players[eliminated].death_cause = "vote_elimination"
         self.state.players[eliminated].alive = False
-        self.state.eliminated_players.append(eliminated)
+        if eliminated not in self.state.eliminated_players:
+            self.state.eliminated_players.append(eliminated)
+
+        self.logger.log_vote_result(
+            self.game_id,
+            vote_counts=vote_counts,
+            abstain_count=abstain_count,
+            eliminated=eliminated,
+            result_type="eliminated",
+            top_candidates=top_candidates,
+        )
+        self.state.last_vote_result = {
+            "vote_counts": vote_counts,
+            "abstain_count": abstain_count,
+            "eliminated": eliminated,
+            "result_type": "eliminated",
+            "top_candidates": top_candidates,
+        }
+        self.state.history.append({
+            "type": "vote_result",
+            "vote_counts": vote_counts,
+            "abstain_count": abstain_count,
+            "eliminated": eliminated,
+            "result_type": "eliminated",
+            "top_candidates": top_candidates,
+            "day": self.round_number,
+            "phase": "vote",
+        })
         
         # 验证预言家对该玩家的查验声明
         self._verify_seer_claims_for_eliminated(eliminated)
         
-        self.message_bus.broadcast_player_eliminated(self.game_id, eliminated, "vote")
-        self.logger.log_player_eliminated(self.game_id, eliminated, "vote")
+        self.message_bus.broadcast_player_eliminated(self.game_id, eliminated, "vote_elimination")
+        self.logger.log_player_eliminated(self.game_id, eliminated, "vote_elimination")
+        self.state.votes = {}
         
         # 检查被投票出局的是否是猎人，如果是且有开枪能力，触发猎人开枪事件
         if self.state.players[eliminated].role == Role.HUNTER and self.state.hunter_has_shoot:
             legal_targets = self.get_hunter_legal_targets(eliminated)
+            self.state.pending_hunter_shooter = eliminated
+            self.phase_manager.advance_to_hunter_shoot()
             self.logger.log_hunter_shoot_triggered(
                 self.game_id, eliminated, 'vote',
                 has_shoot_ability=True,
@@ -444,16 +711,61 @@ class GameEngine:
             return False
         if not self.state.hunter_has_shoot:
             return False
+        if self.state.pending_hunter_shooter and self.state.pending_hunter_shooter != shooter_id:
+            return False
+        if self.is_abstain_target(target_id):
+            return self.process_hunter_pass(shooter_id)
         if not self.state.players.get(target_id):
+            return False
+        if not self.state.players[target_id].alive:
+            return False
+        if target_id == shooter_id:
             return False
         
         self.state.players[target_id].alive = False
-        self.state.eliminated_players.append(target_id)
+        self.state.players[target_id].death_cause = "hunter_shoot"
+        if target_id not in self.state.eliminated_players:
+            self.state.eliminated_players.append(target_id)
         self.state.hunter_has_shoot = False
+        self.state.pending_hunter_shooter = None
         
-        self.message_bus.broadcast_player_eliminated(self.game_id, target_id, "hunter")
+        self.message_bus.broadcast_player_eliminated(self.game_id, target_id, "hunter_shoot")
         self.logger.log_hunter_shoot(self.game_id, shooter_id, target_id)
+        self.state.history.append({
+            "type": "hunter_shoot",
+            "shooter_id": shooter_id,
+            "target_id": target_id,
+            "is_pass": False,
+            "day": self.round_number,
+            "phase": "hunter_shoot",
+        })
+        if self.phase_manager.current_phase == GamePhase.HUNTER_SHOOT:
+            self.phase_manager.advance_to_judgement()
         
+        return True
+
+    def process_hunter_pass(self, shooter_id: str) -> bool:
+        player = self.state.players.get(shooter_id)
+        if not player or player.role != Role.HUNTER:
+            return False
+        if not self.state.hunter_has_shoot:
+            return False
+        if self.state.pending_hunter_shooter and self.state.pending_hunter_shooter != shooter_id:
+            return False
+
+        self.state.hunter_has_shoot = False
+        self.state.pending_hunter_shooter = None
+        self.logger.log_hunter_shoot(self.game_id, shooter_id, None, is_pass=True)
+        self.state.history.append({
+            "type": "hunter_shoot",
+            "shooter_id": shooter_id,
+            "target_id": None,
+            "is_pass": True,
+            "day": self.round_number,
+            "phase": "hunter_shoot",
+        })
+        if self.phase_manager.current_phase == GamePhase.HUNTER_SHOOT:
+            self.phase_manager.advance_to_judgement()
         return True
     
     def set_night_kill(self, target_id: str, actor_id: str = None) -> None:
@@ -508,29 +820,66 @@ class GameEngine:
                                      day=self.round_number, phase="night")
         return result
     
-    def cast_vote(self, voter_id: str, target_id: str) -> bool:
-        if not self.state.players[voter_id].alive:
+    def cast_vote(self, voter_id: str, target_id: Optional[str]) -> bool:
+        voter = self.state.players.get(voter_id)
+        if not voter or not voter.alive:
             return False
-        if target_id not in self.state.players:
-            return False
+        is_abstain = self.is_abstain_target(target_id)
+        normalized_target = self.ABSTAIN_TARGET if is_abstain else target_id
+        if not is_abstain:
+            target = self.state.players.get(normalized_target)
+            if not target or not target.alive:
+                return False
+            if normalized_target == voter_id:
+                return False
         
-        self.state.votes[voter_id] = target_id
-        self.logger.log_vote(self.game_id, voter_id, target_id)
+        self.state.votes[voter_id] = normalized_target
+        self.logger.log_vote(self.game_id, voter_id, None if is_abstain else normalized_target, is_abstain=is_abstain)
+        self.state.history.append({
+            "type": "vote",
+            "voter_id": voter_id,
+            "target_id": None if is_abstain else normalized_target,
+            "is_abstain": is_abstain,
+            "day": self.round_number,
+            "phase": "vote",
+        })
         return True
     
     def get_vote_results(self) -> Dict[str, int]:
         results: Dict[str, int] = {}
         for voter, target in self.state.votes.items():
-            results[target] = results.get(target, 0) + 1
+            voter_player = self.state.players.get(voter)
+            if not voter_player or not voter_player.alive:
+                continue
+            if self.is_abstain_target(target):
+                continue
+            target_player = self.state.players.get(target)
+            if target_player and target_player.alive:
+                results[target] = results.get(target, 0) + 1
         return results
-    
+
+    def get_abstain_count(self) -> int:
+        return sum(
+            1
+            for voter, target in self.state.votes.items()
+            if self.state.players.get(voter) and self.state.players[voter].alive and self.is_abstain_target(target)
+        )
+
+    def get_vote_summary(self) -> Dict[str, Any]:
+        return {
+            "vote_counts": self.get_vote_results(),
+            "abstain_count": self.get_abstain_count(),
+            "votes": dict(self.state.votes),
+            "last_vote_result": dict(self.state.last_vote_result),
+        }
+
     def clear_votes(self) -> None:
         self.state.votes = {}
     
     def set_speech_order(self, order: List[str]) -> None:
         self.state.speech_order = order
         self.state.current_speaker = order[0] if order else None
-    
+
     def advance_speech(self) -> Optional[str]:
         if not self.state.speech_order:
             return None
@@ -572,6 +921,15 @@ class GameEngine:
             **kwargs
         }
         self.state.history.append(event)
+        if self.game_id and self.logger:
+            self.logger.log_event(
+                event_type=event_type,
+                game_id=self.game_id,
+                player_id=kwargs.get("player_id") or kwargs.get("speaker_id") or kwargs.get("voter_id"),
+                day=kwargs.get("day", self.round_number),
+                payload=event,
+                visibility="public",
+            )
     
     def get_partial_info(self, player_id: str) -> Dict[str, Any]:
         player = self.state.players.get(player_id)
@@ -640,7 +998,7 @@ class GameEngine:
             # 公开事件类型
             if event_type in [
                 'game_start', 'phase_change', 'player_eliminated', 
-                'public_speech', 'vote_result', 'hunter_shoot'
+                'public_speech', 'discussion', 'vote', 'vote_result', 'hunter_shoot'
             ]:
                 public_events.append(event)
         return public_events
@@ -663,9 +1021,13 @@ class GameEngine:
             public_history=self.get_public_history()
         )
         
-        # 2. 调用PlayerAgent获取Action
+        # 2. 调用PlayerAgent获取Action（传入game_state和public_history以启用Harness）
         agent = self.player_agents[player_id]
-        action = agent.act(observation)
+        action = agent.act(
+            observation,
+            game_state=self.state,
+            public_history=self.get_public_history(),
+        )
         
         # 3. 记录行动
         self.logger.log_agent_decision(
@@ -695,7 +1057,7 @@ class GameEngine:
         # 2. 校验target是否在合法目标列表中（如果需要target的话）
         actions_needing_target = [
             ActionType.KILL, ActionType.CHECK, ActionType.HEAL, 
-            ActionType.POISON, ActionType.GUARD, ActionType.SHOOT, ActionType.VOTE
+            ActionType.POISON, ActionType.GUARD, ActionType.SHOOT
         ]
         
         if action.action_type in actions_needing_target:
@@ -705,6 +1067,10 @@ class GameEngine:
             if action.target is None:
                 errors.append(f"{action.action_type.value} 行动需要指定target")
             elif legal_targets and action.target not in legal_targets:
+                errors.append(f"target '{action.target}' 不在合法目标列表中: {legal_targets}")
+        elif action.action_type == ActionType.VOTE and action.target is not None:
+            legal_targets = self.get_legal_targets(action.player_id, action.action_type)
+            if action.target not in legal_targets:
                 errors.append(f"target '{action.target}' 不在合法目标列表中: {legal_targets}")
         
         # 3. 校验speak动作必须包含非空的public_message
@@ -716,7 +1082,12 @@ class GameEngine:
         player = self.state.players.get(action.player_id)
         if not player:
             errors.append(f"玩家 {action.player_id} 不存在")
-        elif not player.alive:
+        elif not player.alive and not (
+            self.phase_manager.current_phase == GamePhase.HUNTER_SHOOT
+            and player.role == Role.HUNTER
+            and action.action_type in (ActionType.SHOOT, ActionType.PASS)
+            and self.state.pending_hunter_shooter == action.player_id
+        ):
             errors.append(f"玩家 {action.player_id} 已死亡，无法执行行动")
         
         return len(errors) == 0, errors
@@ -744,7 +1115,7 @@ class GameEngine:
         elif action_type == ActionType.SHOOT:
             return [pid for pid in alive_players if pid != player_id]
         elif action_type == ActionType.VOTE:
-            return [pid for pid in alive_players if pid != player_id]
+            return [pid for pid in alive_players if pid != player_id] + [self.ABSTAIN_TARGET]
         else:
             return []
     
@@ -764,7 +1135,14 @@ class GameEngine:
             return False
         
         player = self.state.players.get(action.player_id)
-        if not player or not player.alive:
+        hunter_pending_action = (
+            player
+            and self.phase_manager.current_phase == GamePhase.HUNTER_SHOOT
+            and player.role == Role.HUNTER
+            and action.action_type in (ActionType.SHOOT, ActionType.PASS)
+            and self.state.pending_hunter_shooter == action.player_id
+        )
+        if not player or (not player.alive and not hunter_pending_action):
             return False
         
         try:
@@ -800,16 +1178,20 @@ class GameEngine:
                     return True
             
             elif action.action_type == ActionType.VOTE:
-                if action.target:
-                    self.cast_vote(action.player_id, action.target)
-                    return True
+                self.cast_vote(action.player_id, action.target)
+                return True
             
             elif action.action_type == ActionType.SPEAK:
                 if action.public_message:
+                    is_discussion = self.phase_manager.current_phase == GamePhase.DISCUSSION
                     self.add_event(
-                        'public_speech',
+                        'discussion' if is_discussion else 'public_speech',
                         player_id=action.player_id,
-                        content=action.public_message
+                        speaker_id=action.player_id,
+                        target_id=action.target,
+                        discussion_type=getattr(action, "discussion_type", None),
+                        content=action.public_message,
+                        day=self.round_number
                     )
                     self.message_bus.broadcast_message(
                         MessageType.PUBLIC_SPEECH,
@@ -817,8 +1199,24 @@ class GameEngine:
                         content=action.public_message
                     )
                     return True
+
+            elif action.action_type == ActionType.PASS and self.phase_manager.current_phase == GamePhase.DISCUSSION:
+                self.add_event(
+                    'discussion',
+                    player_id=action.player_id,
+                    speaker_id=action.player_id,
+                    target_id=None,
+                    discussion_type=getattr(action, "discussion_type", "abstain_comment"),
+                    content=action.public_message or "我暂时没有补充",
+                    day=self.round_number
+                )
+                return True
             
             elif action.action_type == ActionType.PASS:
+                if self.phase_manager.current_phase == GamePhase.VOTE:
+                    return self.cast_vote(action.player_id, self.ABSTAIN_TARGET)
+                if hunter_pending_action:
+                    return self.process_hunter_pass(action.player_id)
                 return True
             
             return False

@@ -7,11 +7,34 @@ import random
 from typing import List, Dict, Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
+from datetime import datetime
+from sqlalchemy import func
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 sys.path.insert(0, os.path.dirname(__file__))
 
 from run_single_game import run_single_game
+from src.db.database import session_scope
+from src.db.models import AgentMemoryRecord, AgentMemoryUsageRecord, GameEventRecord, GameRecord
+
+
+def _env_value(key: str) -> str:
+    value = os.getenv(key)
+    if value:
+        return value
+    env_path = os.path.join(os.path.dirname(__file__), "..", ".env")
+    try:
+        with open(env_path, "r", encoding="utf-8") as env_file:
+            for line in env_file:
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#") or "=" not in stripped:
+                    continue
+                env_key, env_value = stripped.split("=", 1)
+                if env_key.strip() == key:
+                    return env_value.strip().strip('"').strip("'")
+    except OSError:
+        return ""
+    return ""
 
 
 def run_batch_games(
@@ -128,6 +151,26 @@ def run_batch_games(
     total_invalid = sum(s.get("invalid_action_count", 0) for s in game_summaries)
     total_tokens = sum(s.get("total_tokens", 0) for s in game_summaries)
 
+    # P0-8: 汇总 action_resolution_stats
+    aggregated_action_res_stats = {
+        "llm_raw_valid_count": 0,
+        "parser_normalized_count": 0,
+        "manual_json_recovery_count": 0,
+        "deterministic_repair_count": 0,
+        "llm_repair_count": 0,
+        "policy_default_count": 0,
+        "fallback_count": 0,
+        "repair_success_count": 0,
+        "repair_failed_count": 0,
+        "silent_mutation_count": 0,
+    }
+    for s in game_summaries:
+        ars = s.get("action_resolution_stats", {})
+        for key in aggregated_action_res_stats:
+            aggregated_action_res_stats[key] += ars.get(key, 0)
+    # fallback_count 用 batch 层面的 total_fallback 覆盖（保持一致性）
+    aggregated_action_res_stats["fallback_count"] = total_fallback
+
     # 收集 memory 文件信息
     memory_dir = "data/memory"
     memory_files_updated = []
@@ -222,8 +265,155 @@ def run_batch_games(
         "agent_review_paths": agent_review_paths,
         "patch_suggestions_paths": patch_suggestions_paths,
         "cross_game_review_path": cross_game_review_path,
+        "action_resolution_stats": aggregated_action_res_stats,  # P0-8
         "game_summaries": game_summaries,
     }
+
+    tracked_event_types = [
+        "discussion",
+        "vote",
+        "vote_result",
+        "vote_tie",
+        "hunter_shoot",
+    ]
+    event_metrics = {
+        "discussion_count": 0,
+        "vote_count": 0,
+        "abstain_count": 0,
+        "vote_result_count": 0,
+        "vote_tie_count": 0,
+        "hunter_shoot_count": 0,
+    }
+
+    try:
+        with session_scope() as db:
+            event_counts = dict(
+                db.query(GameEventRecord.event_type, func.count(GameEventRecord.id))
+                .filter(GameEventRecord.event_type.in_(tracked_event_types))
+                .group_by(GameEventRecord.event_type)
+                .all()
+            )
+            abstain_count = (
+                db.query(GameEventRecord)
+                .filter(
+                    GameEventRecord.event_type == "vote",
+                    GameEventRecord.payload_json.like('%"is_abstain": true%'),
+                )
+                .count()
+            )
+            event_metrics = {
+                "discussion_count": event_counts.get("discussion", 0),
+                "vote_count": event_counts.get("vote", 0),
+                "abstain_count": abstain_count,
+                "vote_result_count": event_counts.get("vote_result", 0),
+                "vote_tie_count": event_counts.get("vote_tie", 0),
+                "hunter_shoot_count": event_counts.get("hunter_shoot", 0),
+            }
+            batch_summary["database_metrics"] = {
+                "games_recorded": db.query(GameRecord).count(),
+                "events_recorded": db.query(GameEventRecord).count(),
+                "decisions_recorded": db.query(GameEventRecord).filter(GameEventRecord.event_type == "agent_decision").count(),
+                "memories_recorded": db.query(AgentMemoryRecord).count(),
+                "memory_usage_count": db.query(AgentMemoryUsageRecord).count(),
+                "event_metrics": event_metrics,
+            }
+    except Exception:
+        batch_summary["database_metrics"] = {
+            "games_recorded": 0,
+            "events_recorded": 0,
+            "decisions_recorded": 0,
+            "memories_recorded": 0,
+            "memory_usage_count": 0,
+            "event_metrics": event_metrics,
+        }
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    os.makedirs("reports", exist_ok=True)
+    metrics_path = f"reports/batch_{timestamp}_metrics.json"
+    report_path = f"reports/batch_{timestamp}_report.md"
+
+    report_metrics = {
+        "experiment_config": {
+            "game_count": num_games,
+            "player_count": 12,
+            "use_real_llm": use_real_llm,
+            "memory_enabled": enable_persistent_memory,
+            "database_enabled": True,
+            "model_name": (
+                _env_value("LLM_MODEL")
+                or _env_value("OPENAI_MODEL")
+                or _env_value("DEEPSEEK_MODEL")
+                or ("real-llm" if use_real_llm else "FakeLLM")
+            ),
+            "timestamp": timestamp,
+        },
+        "win_metrics": {
+            "villager_win_rate": batch_summary["villager_win_rate"],
+            "werewolf_win_rate": batch_summary["werewolf_win_rate"],
+            "avg_days": batch_summary["average_days"],
+            "avg_actions_per_game": batch_summary["average_actions"],
+        },
+        "agent_quality": {
+            "fallback_rate": batch_summary["fallback_rate_avg"],
+            "repair_rate": (
+                aggregated_action_res_stats.get("repair_success_count", 0) / total_actions_all
+                if total_actions_all else 0
+            ),
+            "invalid_action_rate": total_invalid / total_actions_all if total_actions_all else 0,
+            "action_source_distribution": aggregated_action_res_stats,
+            "fallback_root_cause_distribution": {},
+        },
+        "memory_metrics": {
+            "memory_hit_count": batch_summary["database_metrics"].get("memory_usage_count", 0),
+            "memory_hit_rate": (
+                batch_summary["database_metrics"].get("memory_usage_count", 0) / total_actions_all
+                if total_actions_all else 0
+            ),
+            "lessons_created": batch_summary["database_metrics"].get("memories_recorded", 0),
+            "lessons_used": batch_summary["database_metrics"].get("memory_usage_count", 0),
+            "memory_usage_count": batch_summary["database_metrics"].get("memory_usage_count", 0),
+        },
+        "database_metrics": batch_summary["database_metrics"],
+        "event_metrics": batch_summary["database_metrics"].get("event_metrics", event_metrics),
+        "cost_metrics": {
+            "total_tokens": total_tokens,
+            "avg_tokens_per_game": total_tokens / num_games if num_games else 0,
+            "estimated_cost": 0,
+            "avg_llm_latency": 0,
+        },
+    }
+
+    with open(metrics_path, "w", encoding="utf-8") as f:
+        json.dump(report_metrics, f, indent=2, ensure_ascii=False)
+
+    with open(report_path, "w", encoding="utf-8") as f:
+        f.write("# 批量评测报告\n\n")
+        f.write(f"- 生成时间：{timestamp}\n")
+        f.write(f"- 对局数：{num_games}\n")
+        f.write(f"- 真实 LLM：{use_real_llm}\n")
+        f.write(f"- Memory：{enable_persistent_memory}\n")
+        f.write(f"- 数据库：启用\n\n")
+        f.write("## 胜负指标\n")
+        f.write(f"- 好人胜率：{batch_summary['villager_win_rate']:.2%}\n")
+        f.write(f"- 狼人胜率：{batch_summary['werewolf_win_rate']:.2%}\n")
+        f.write(f"- 平均天数：{batch_summary['average_days']}\n")
+        f.write(f"- 平均行动数：{batch_summary['average_actions']}\n\n")
+        f.write("## Agent 行为质量\n")
+        f.write(f"- fallback_rate：{batch_summary['fallback_rate_avg']:.2%}\n")
+        f.write(f"- invalid_action_total：{total_invalid}\n")
+        f.write(f"- action_source_distribution：`{json.dumps(aggregated_action_res_stats, ensure_ascii=False)}`\n\n")
+        f.write("## Memory 与数据库\n")
+        f.write(f"- memory_usage_count：{report_metrics['memory_metrics']['memory_usage_count']}\n")
+        f.write(f"- database_metrics：`{json.dumps(batch_summary['database_metrics'], ensure_ascii=False)}`\n\n")
+        f.write("## 投票与猎人事件\n")
+        f.write(f"- event_metrics：`{json.dumps(report_metrics['event_metrics'], ensure_ascii=False)}`\n")
+        f.write("- 说明：`abstain_count` 来自 `vote.payload_json.is_abstain=true`，不计入任何玩家得票。\n\n")
+        f.write("## 成本\n")
+        f.write(f"- total_tokens：{total_tokens}\n")
+        f.write(f"- avg_tokens_per_game：{report_metrics['cost_metrics']['avg_tokens_per_game']:.2f}\n")
+
+    batch_summary["metrics_report_path"] = metrics_path
+    batch_summary["markdown_report_path"] = report_path
 
     with open(output, 'w') as f:
         json.dump(batch_summary, f, indent=2, ensure_ascii=False)
@@ -244,6 +434,8 @@ def run_batch_games(
     print(f"Memory文件: {len(memory_files_updated)}")
     print(f"总耗时: {total_duration_ms/1000:.2f}秒")
     print(f"批量总结已保存到: {output}")
+    print(f"指标JSON已保存到: {metrics_path}")
+    print(f"Markdown报告已保存到: {report_path}")
     print("=" * 60)
 
     return batch_summary

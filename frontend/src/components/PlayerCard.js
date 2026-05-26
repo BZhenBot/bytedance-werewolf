@@ -1,26 +1,25 @@
-const roleColors = {
-  werewolf: { bg: '#2d1515', text: '#e57373', border: '#c62828', label: '狼人', icon: '🐺' },
-  seer: { bg: '#1a1a3d', text: '#b39ddb', border: '#5e35b1', label: '预言家', icon: '🔮' },
-  witch: { bg: '#2d1f2d', text: '#ce93d8', border: '#8e24aa', label: '女巫', icon: '🧙' },
-  hunter: { bg: '#2d1a1a', text: '#ef9a9a', border: '#d32f2f', label: '猎人', icon: '🏹' },
-  guard: { bg: '#1a2d1a', text: '#a5d6a7', border: '#388e3c', label: '守卫', icon: '🛡️' },
-  villager: { bg: '#1f2937', text: '#9ca3af', border: '#6b7280', label: '平民', icon: '👤' }
-};
+import { ROLES, isWolfRole } from '../utils/constants';
 
-export const PlayerCard = ({ 
-  player, 
-  isAlive = true, 
-  roleRevealed = false, 
+const roleColors = ROLES;
+
+export const PlayerCard = ({
+  player,
+  isAlive = true,
+  roleRevealed = false,
   isHighlighted = false,
   isCurrentActor = false,
   voteCount = 0,
   isHighestVote = false,
-  onClick 
+  onClick
 }) => {
   const color = roleColors[player?.role] || roleColors.villager;
   const playerNum = player?.player_id?.replace('player_', '') || '?';
-  const playerName = `玩家${playerNum}`;
-  const isWolf = player?.role === 'werewolf';
+  const playerName = player?.display_name || `玩家${playerNum}`;
+  const title = player?.title;
+  const personality = player?.personality;
+  const speechStyle = player?.speech_style;
+  const statusTags = Array.isArray(player?.status_tags) ? player.status_tags : [];
+  const isWolf = isWolfRole(player?.role);
 
   return (
     <div
@@ -61,12 +60,18 @@ export const PlayerCard = ({
         
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <span className="font-bold text-white text-base">P{playerNum}</span>
-              <span className="text-xs text-gray-400">{playerName}</span>
+              <span className="text-sm text-gray-200 truncate">{playerName}</span>
             </div>
             <div className={`w-2.5 h-2.5 rounded-full ${isAlive ? 'bg-green-500' : 'bg-gray-500'}`} />
           </div>
+
+          {title && (
+            <div className="mt-0.5 text-xs text-gray-400 truncate">
+              {title}
+            </div>
+          )}
           
           <div className="flex items-center gap-2 mt-1.5">
             <span 
@@ -81,6 +86,34 @@ export const PlayerCard = ({
               {roleRevealed ? (isWolf ? '狼' : '好') : '?'}
             </span>
           </div>
+
+          {(personality || speechStyle) && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {personality && (
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-gray-900/35 text-gray-200 border border-white/10">
+                  {personality}
+                </span>
+              )}
+              {speechStyle && (
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-gray-900/35 text-cyan-200 border border-cyan-400/20">
+                  {speechStyle}
+                </span>
+              )}
+            </div>
+          )}
+
+          {statusTags.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {statusTags.slice(0, 3).map(tag => (
+                <span
+                  key={tag}
+                  className="text-[11px] px-1.5 py-0.5 rounded bg-black/25 text-amber-200 border border-amber-400/20"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
 
           {voteCount > 0 && isAlive && (
             <div className="mt-1.5 text-xs text-red-400 bg-red-500/10 px-2 py-0.5 rounded-full inline-block">

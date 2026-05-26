@@ -1,0 +1,21 @@
+[      52ms] [WARNING] cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation @ https://cdn.tailwindcss.com/:63
+[      76ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:3000/static/js/bundle.js:32306
+[ 1099920ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[ 1099921ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[ 1104917ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[ 1104917ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[ 1375487ms] [WARNING] cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation @ https://cdn.tailwindcss.com/:63
+[ 1375514ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:3000/static/js/bundle.js:32306
+[ 2790031ms] [ERROR] WebSocket connection to 'ws://localhost:8000/ws/games/7c61349b' failed:  @ http://localhost:3000/static/js/bundle.js:5337
+[ 2790031ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed:  @ http://localhost:3000/static/js/bundle.js:37224
+[ 2790615ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8000/api/games:0
+[ 2790615ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:1068:26)
+    at http://localhost:3000/static/js/bundle.js:5227:72 @ http://localhost:3000/static/js/bundle.js:5229
+[ 2892979ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed:  @ http://localhost:3000/static/js/bundle.js:37224
+[ 3679846ms] [WARNING] cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation @ https://cdn.tailwindcss.com/:63
+[ 3679882ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:3000/static/js/bundle.js:32306

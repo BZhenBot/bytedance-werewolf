@@ -33,6 +33,9 @@ class MemoryUpdater:
         # 3. 提取怀疑证据
         self._extract_suspicion(memory, public_history, observation.day)
 
+        # 3.5 提取自由讨论
+        self._extract_discussions(memory, public_history, observation.day)
+
         # 4. 更新已验证事实
         self._update_verified_facts(memory, observation)
 
@@ -54,11 +57,20 @@ class MemoryUpdater:
             "action": trace_dict.get("final_action", {}),
             "reason_summary": trace_dict.get("reason_summary", ""),
         })
+        memory.used_for.setdefault("private_decision", [])
+        memory.used_for["private_decision"].append(trace_dict.get("phase", ""))
 
         # 限制reflections数量
         if len(memory.self_reflections) > 50:
             memory.self_reflections = memory.self_reflections[-50:]
 
+        return memory
+
+    def mark_memory_usage(self, memory: MemoryState, used_for: str, memory_ids: list[str] | None = None) -> MemoryState:
+        memory.used_for.setdefault(used_for, [])
+        for memory_id in memory_ids or []:
+            if memory_id not in memory.used_for[used_for]:
+                memory.used_for[used_for].append(memory_id)
         return memory
 
     # ================================================================
@@ -284,6 +296,34 @@ class MemoryUpdater:
                         existing_texts = [e.raw_text for e in memory.suspicion_evidence[target]]
                         if content[:200] not in existing_texts:
                             memory.suspicion_evidence[target].append(evidence)
+                            memory.used_for.setdefault("identity_inference", [])
+                            memory.used_for["identity_inference"].append(target)
+
+    def _extract_discussions(self, memory: MemoryState, public_history: list[dict], current_day: int):
+        for event in public_history[-20:]:
+            if event.get("type") not in ("discussion", "public_speech", "speech"):
+                continue
+            if event.get("type") not in ("discussion",):
+                continue
+            content = event.get("content", "")
+            speaker = event.get("speaker_id", event.get("player_id", "unknown"))
+            if not content or not speaker:
+                continue
+            target = event.get("target_id") or event.get("target")
+            discussion_type = event.get("discussion_type") or "summarize"
+            memory.claim_discussions.append({
+                "speaker": speaker,
+                "target": target,
+                "discussion_type": discussion_type,
+                "claim_type": "discussion",
+                "self_claim": False,
+                "raw_text": content[:200],
+                "day": current_day,
+            })
+            memory.used_for.setdefault("speech_style", [])
+            memory.used_for["speech_style"].append(speaker)
+            memory.used_for.setdefault("strategy_reminder", [])
+            memory.used_for["strategy_reminder"].append(discussion_type)
 
     # ================================================================
     # Verified Facts

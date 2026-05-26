@@ -39,7 +39,7 @@ class ReasoningPipeline:
     def _deterministic_analysis(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis):
         """Layer 1: 确定性本地分析，不调用LLM"""
         # 当前焦点：被最多人怀疑的玩家
-        focus_targets = self._identify_focus_targets(memory)
+        focus_targets = self._identify_focus_targets(memory, obs.day)
         analysis.current_focus = focus_targets
 
         # 议程发起者：第一个提出怀疑某个玩家的人
@@ -76,14 +76,27 @@ class ReasoningPipeline:
     # Deterministic Analysis Helpers
     # ================================================================
 
-    def _identify_focus_targets(self, memory: MemoryState) -> list[str]:
+    def _identify_focus_targets(self, memory: MemoryState, current_day: int) -> list[str]:
         """识别当前焦点玩家（被最多人怀疑的）"""
         target_counts = {}
         for target, evidence_list in memory.suspicion_evidence.items():
-            target_counts[target] = len(evidence_list)
+            current_day_count = sum(
+                1 for evidence in evidence_list
+                if evidence.day == current_day and getattr(evidence, "evidence_type", "suspicion_evidence") == "suspicion_evidence"
+            )
+            if current_day_count > 0:
+                target_counts[target] = current_day_count
 
         sorted_targets = sorted(target_counts.items(), key=lambda x: -x[1])
-        return [t for t, c in sorted_targets[:3] if c >= 1]
+        if sorted_targets:
+            return [t for t, c in sorted_targets[:3] if c >= 1]
+
+        historical_counts = {
+            target: len(evidence_list)
+            for target, evidence_list in memory.suspicion_evidence.items()
+        }
+        historical_sorted = sorted(historical_counts.items(), key=lambda x: -x[1])
+        return [t for t, c in historical_sorted[:1] if c >= 1]
 
     def _identify_agenda_initiators(self, memory: MemoryState, focus_targets: list[str]) -> list[str]:
         """识别议程发起者：每个焦点目标的第一条怀疑证据的actor"""
@@ -180,8 +193,12 @@ class ReasoningPipeline:
             if target in memory.suspicion_evidence:
                 analysis.risk_notes.append(f"{target}已被验证为好人但被怀疑")
 
-        analysis.recommended_action_basis.append("优先报完整验人链")
-        analysis.recommended_action_basis.append("多处悍跳时应考虑起跳")
+        has_wolf_result = any(result == "werewolf" for result in seer_results.values())
+        if has_wolf_result:
+            analysis.recommended_action_basis.append("有查杀时应考虑起跳，并只报告真实查验结果")
+        else:
+            analysis.recommended_action_basis.append("无查杀时不必默认完整起跳，可先用好人视角推进焦点")
+        analysis.recommended_action_basis.append("多处悍跳或自己被强推时再考虑公开身份")
 
     def _witch_analysis(self, obs: AgentObservation, memory: MemoryState, analysis: Analysis):
         """女巫：评估毒药风险，解药决策"""

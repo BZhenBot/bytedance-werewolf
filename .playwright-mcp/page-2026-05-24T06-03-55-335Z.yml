@@ -1,0 +1,34 @@
+- generic [ref=e6]:
+  - generic [ref=e7]: 🐺
+  - heading "狼人杀 Multi-Agent Arena" [level=2] [ref=e8]
+  - paragraph [ref=e9]: 观看AI智能体之间的精彩博弈！体验多Agent狼人杀系统的独特魅力。
+  - generic [ref=e10]:
+    - button "🎮 开始游戏" [ref=e11] [cursor=pointer]
+    - button "📊 加载示例数据" [ref=e12] [cursor=pointer]
+  - generic [ref=e13]:
+    - generic [ref=e14]:
+      - generic [ref=e15]: 👥
+      - generic [ref=e16]: 12人局
+    - generic [ref=e17]:
+      - generic [ref=e18]: 🐺
+      - generic [ref=e19]: 4狼人
+    - generic [ref=e20]:
+      - generic [ref=e21]: 🔮
+      - generic [ref=e22]: 4神民
+    - generic [ref=e23]:
+      - generic [ref=e24]: 👤
+      - generic [ref=e25]: 4平民
+  - generic [ref=e26]:
+    - heading "👁️ 多种视角模式" [level=3] [ref=e27]:
+      - generic [ref=e28]: 👁️
+      - text: 多种视角模式
+    - list [ref=e29]:
+      - listitem [ref=e30]:
+        - generic [ref=e31]: ✓
+        - generic [ref=e32]: 公众视角 (public) - 无隐藏信息泄露，适合观众观看
+      - listitem [ref=e33]:
+        - generic [ref=e34]: ✓
+        - generic [ref=e35]: 玩家视角 (player) - 只能看到自己的角色和信息
+      - listitem [ref=e36]:
+        - generic [ref=e37]: ✓
+        - generic [ref=e38]: 调试视角 (debug) - 上帝视角，查看所有隐藏信息

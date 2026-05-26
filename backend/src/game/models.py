@@ -19,7 +19,13 @@ class GameState:
         self.night_guard_target: Optional[str] = None
         self.night_seer_target: Optional[str] = None
         self.seer_results: Dict[str, Role] = {}
-        self.votes: Dict[str, str] = {}
+        self.votes: Dict[str, Optional[str]] = {}
+        self.vote_attempts: int = 0  # 平票重试计数器
+        self.vote_max_retries_reached: bool = False  # 达到最大重试次数标志
+        self.last_vote_result: Dict[str, Any] = {}
+        self.pending_hunter_shooter: Optional[str] = None
+        self.discussion_order: List[Dict[str, Any]] = []
+        self.discussion_summary_speaker: Optional[str] = None
         self.speech_order: List[str] = []
         self.current_speaker: Optional[str] = None
         self.eliminated_players: List[str] = []
@@ -55,7 +61,7 @@ class Observation(BaseModel):
     game_id: str = Field(description="游戏ID")
     player_id: str = Field(description="当前玩家ID")
     day: int = Field(description="当前天数，从1开始")
-    phase: str = Field(description="当前阶段：night/day/speech/vote")
+    phase: str = Field(description="当前阶段：night/day/speech/discussion/vote")
     role: Role = Field(description="当前玩家角色")
     team: Team = Field(description="当前玩家阵营")
     alive_players: List[str] = Field(description="存活玩家列表")
@@ -82,6 +88,7 @@ class Action(BaseModel):
     targets: Optional[List[str]] = Field(None, description="多个目标ID列表")
     public_message: Optional[str] = Field(None, description="公开发言内容")
     private_message: Optional[str] = Field(None, description="私有消息内容")
+    discussion_type: Optional[str] = Field(None, description="自由讨论类型")
     reason_summary: Optional[str] = Field(None, description="决策理由摘要")
     confidence: float = Field(0.5, ge=0.0, le=1.0, description="决策置信度")
     raw_output: str = Field(description="LLM原始输出内容")
@@ -89,7 +96,18 @@ class Action(BaseModel):
     parsed_success: bool = Field(True, description="是否解析成功")
     validation_errors: List[str] = Field(default_factory=list, description="校验错误信息")
     timestamp: datetime = Field(default_factory=datetime.now, description="行动生成时间")
-    
+    # ActionResolution 元数据 (P0-1)
+    action_source: str = Field(
+        default="llm_raw",
+        description="action来源: llm_raw/parser_normalized/manual_json_recovery/deterministic_repair/llm_repair/policy_default/fallback"
+    )
+    repair_applied: bool = Field(False, description="是否应用了修复")
+    modified_fields: List[str] = Field(default_factory=list, description="被系统修改的字段列表")
+    repair_reason: Optional[str] = Field(None, description="修复原因")
+    original_action: Optional[dict] = Field(None, description="修复前的原始action dict")
+    final_action: dict = Field(default_factory=dict, description="最终执行的action dict")
+    warnings: List[str] = Field(default_factory=list, description="警告信息")
+
     class Config:
         arbitrary_types_allowed = True
 

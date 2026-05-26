@@ -1,0 +1,95 @@
+[      76ms] [WARNING] cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation @ https://cdn.tailwindcss.com/:63
+[     114ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:3000/static/js/bundle.js:31863
+[  138196ms] [ERROR] Failed to AI act: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:992:26)
+    at http://localhost:3000/static/js/bundle.js:4998:72
+    at step (http://localhost:3000/static/js/bundle.js:407:17) @ http://localhost:3000/static/js/bundle.js:5002
+[  138200ms] [WARNING] cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation @ https://cdn.tailwindcss.com/:63
+[  138220ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:3000/static/js/bundle.js:31863
+[  140970ms] [WARNING] WebSocket connection to 'ws://localhost:8000/ws/games/52b11e36' failed: WebSocket is closed before the connection is established. @ http://localhost:3000/static/js/bundle.js:5073
+[  178835ms] [WARNING] WebSocket connection to 'ws://localhost:8000/ws/games/44e8f2c8' failed: WebSocket is closed before the connection is established. @ http://localhost:3000/static/js/bundle.js:5073
+[  180036ms] [ERROR] Failed to fetch game state: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:992:26)
+    at http://localhost:3000/static/js/bundle.js:4940:72
+    at http://localhost:3000/static/js/bundle.js:5083:7
+    at http://localhost:3000/static/js/bundle.js:441:5
+    at onClick (http://localhost:3000/static/js/bundle.js:2681:28)
+    at HTMLUnknownElement.callCallback (http://localhost:3000/static/js/bundle.js:9827:18)
+    at Object.invokeGuardedCallbackDev (http://localhost:3000/static/js/bundle.js:9871:20)
+    at invokeGuardedCallback (http://localhost:3000/static/js/bundle.js:9928:35)
+    at invokeGuardedCallbackAndCatchFirstError (http://localhost:3000/static/js/bundle.js:9942:29)
+    at executeDispatch (http://localhost:3000/static/js/bundle.js:14085:7) @ http://localhost:3000/static/js/bundle.js:4942
+[  180037ms] [ERROR] Failed to fetch game state: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:992:26)
+    at http://localhost:3000/static/js/bundle.js:4940:72
+    at http://localhost:3000/static/js/bundle.js:5101:7
+    at commitHookEffectListMount (http://localhost:3000/static/js/bundle.js:26158:30)
+    at commitPassiveMountOnFiber (http://localhost:3000/static/js/bundle.js:27651:17)
+    at commitPassiveMountEffects_complete (http://localhost:3000/static/js/bundle.js:27623:13)
+    at commitPassiveMountEffects_begin (http://localhost:3000/static/js/bundle.js:27613:11)
+    at commitPassiveMountEffects (http://localhost:3000/static/js/bundle.js:27603:7)
+    at flushPassiveEffectsImpl (http://localhost:3000/static/js/bundle.js:29486:7)
+    at flushPassiveEffects (http://localhost:3000/static/js/bundle.js:29439:18) @ http://localhost:3000/static/js/bundle.js:4942
+[  180037ms] [ERROR] Failed to AI act: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:992:26)
+    at http://localhost:3000/static/js/bundle.js:4998:72
+    at step (http://localhost:3000/static/js/bundle.js:407:17) @ http://localhost:3000/static/js/bundle.js:5002
+[  180037ms] [ERROR] Failed to fetch game events: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:992:26)
+    at http://localhost:3000/static/js/bundle.js:4949:72
+    at http://localhost:3000/static/js/bundle.js:5102:7
+    at commitHookEffectListMount (http://localhost:3000/static/js/bundle.js:26158:30)
+    at commitPassiveMountOnFiber (http://localhost:3000/static/js/bundle.js:27651:17)
+    at commitPassiveMountEffects_complete (http://localhost:3000/static/js/bundle.js:27623:13)
+    at commitPassiveMountEffects_begin (http://localhost:3000/static/js/bundle.js:27613:11)
+    at commitPassiveMountEffects (http://localhost:3000/static/js/bundle.js:27603:7)
+    at flushPassiveEffectsImpl (http://localhost:3000/static/js/bundle.js:29486:7)
+    at flushPassiveEffects (http://localhost:3000/static/js/bundle.js:29439:18) @ http://localhost:3000/static/js/bundle.js:4951
+[  180037ms] [ERROR] Failed to fetch game events: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:992:26)
+    at http://localhost:3000/static/js/bundle.js:4949:72
+    at http://localhost:3000/static/js/bundle.js:5102:7
+    at commitHookEffectListMount (http://localhost:3000/static/js/bundle.js:26158:30)
+    at commitPassiveMountOnFiber (http://localhost:3000/static/js/bundle.js:27651:17)
+    at commitPassiveMountEffects_complete (http://localhost:3000/static/js/bundle.js:27623:13)
+    at commitPassiveMountEffects_begin (http://localhost:3000/static/js/bundle.js:27613:11)
+    at commitPassiveMountEffects (http://localhost:3000/static/js/bundle.js:27603:7)
+    at flushPassiveEffectsImpl (http://localhost:3000/static/js/bundle.js:29486:7)
+    at flushPassiveEffects (http://localhost:3000/static/js/bundle.js:29439:18) @ http://localhost:3000/static/js/bundle.js:4951
+[  180037ms] [ERROR] Failed to fetch game state: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:992:26)
+    at http://localhost:3000/static/js/bundle.js:4940:72
+    at http://localhost:3000/static/js/bundle.js:5101:7
+    at commitHookEffectListMount (http://localhost:3000/static/js/bundle.js:26158:30)
+    at commitPassiveMountOnFiber (http://localhost:3000/static/js/bundle.js:27651:17)
+    at commitPassiveMountEffects_complete (http://localhost:3000/static/js/bundle.js:27623:13)
+    at commitPassiveMountEffects_begin (http://localhost:3000/static/js/bundle.js:27613:11)
+    at commitPassiveMountEffects (http://localhost:3000/static/js/bundle.js:27603:7)
+    at flushPassiveEffectsImpl (http://localhost:3000/static/js/bundle.js:29486:7)
+    at flushPassiveEffects (http://localhost:3000/static/js/bundle.js:29439:18) @ http://localhost:3000/static/js/bundle.js:4942
+[  180037ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:992:26)
+    at http://localhost:3000/static/js/bundle.js:4931:72 @ http://localhost:3000/static/js/bundle.js:4933
+[  180037ms] [ERROR] Failed to fetch game state: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3000/static/js/bundle.js:992:26)
+    at http://localhost:3000/static/js/bundle.js:4940:72
+    at http://localhost:3000/static/js/bundle.js:5083:7
+    at http://localhost:3000/static/js/bundle.js:441:5
+    at onClick (http://localhost:3000/static/js/bundle.js:2690:28)
+    at HTMLUnknownElement.callCallback (http://localhost:3000/static/js/bundle.js:9827:18)
+    at Object.invokeGuardedCallbackDev (http://localhost:3000/static/js/bundle.js:9871:20)
+    at invokeGuardedCallback (http://localhost:3000/static/js/bundle.js:9928:35)
+    at invokeGuardedCallbackAndCatchFirstError (http://localhost:3000/static/js/bundle.js:9942:29)
+    at executeDispatch (http://localhost:3000/static/js/bundle.js:14085:7) @ http://localhost:3000/static/js/bundle.js:4942
+[  240874ms] [WARNING] cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation @ https://cdn.tailwindcss.com/:63
+[  240901ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:3000/static/js/bundle.js:31863
+[  252853ms] [WARNING] WebSocket connection to 'ws://localhost:8000/ws/games/ccf933cf' failed: WebSocket is closed before the connection is established. @ http://localhost:3000/static/js/bundle.js:5073
+[  282878ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3000/static/js/bundle.js:36781
+[  284929ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3000/static/js/bundle.js:36781
+[  288969ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3000/static/js/bundle.js:36781
+[  297048ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3000/static/js/bundle.js:36781
+[  313095ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3000/static/js/bundle.js:36781
+[  345148ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3000/static/js/bundle.js:36781
+[  409225ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3000/static/js/bundle.js:36781
+[  537290ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3000/static/js/bundle.js:36781
+[  793366ms] [ERROR] WebSocket connection to 'ws://localhost:3000/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3000/static/js/bundle.js:36781

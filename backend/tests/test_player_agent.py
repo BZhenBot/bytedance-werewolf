@@ -192,22 +192,24 @@ def test_llm_invalid_json_returns_fallback_action(basic_observation, mock_logger
 
 
 def test_llm_invalid_target_returns_fallback_action(basic_observation, mock_logger):
-    """测试LLM返回非法target时得到fallback Action（直接测试 ActionParser）"""
+    """测试LLM返回非法target时被确定性修复（deterministic_repair）"""
     invalid_target_response = json.dumps({
         "action_type": "kill",
         "target": "player_1",
         "reason_summary": "I want to kill myself"
     })
-    
+
     action, retry_count, fallback_used = ActionParser.parse(
         invalid_target_response,
         basic_observation,
         retry_on_failure=False,
         strict=True
     )
-    
-    assert fallback_used is True
-    assert action.is_fallback is True
+
+    # 确定性修复：target被替换
+    assert fallback_used is False
+    assert action.action_source == "deterministic_repair"
+    assert action.repair_applied is True
     assert action.target in basic_observation.legal_targets
 
 

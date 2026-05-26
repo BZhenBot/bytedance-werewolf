@@ -175,7 +175,8 @@ class InformationFilter:
             elif event_type == 'vote':
                 voter = event.get('voter_id', 'unknown')
                 target = event.get('target_id', event.get('target', 'unknown'))
-                if target != 'unknown':
+                is_abstain = event.get('is_abstain') or target in (None, 'abstain', 'pass', '弃票')
+                if target != 'unknown' and not is_abstain:
                     vote_targets[target] = vote_targets.get(target, 0) + 1
 
             elif event_type == 'player_eliminated':
@@ -274,7 +275,8 @@ class InformationFilter:
             elif event_type == 'vote':
                 voter = event.get('voter_id', 'unknown')
                 target = event.get('target_id', event.get('target', 'unknown'))
-                if target != 'unknown':
+                is_abstain = event.get('is_abstain') or target in (None, 'abstain', 'pass', '弃票')
+                if target != 'unknown' and not is_abstain:
                     vote_targets[target] = vote_targets.get(target, 0) + 1
 
             elif event_type == 'player_eliminated':
@@ -318,7 +320,8 @@ class InformationFilter:
             elif event_type == 'vote':
                 voter = event.get('voter_id', 'unknown')
                 target = event.get('target_id', event.get('target', 'unknown'))
-                recent_messages.append(f"{voter}投票给{target}")
+                is_abstain = event.get('is_abstain') or target in (None, 'abstain', 'pass', '弃票')
+                recent_messages.append(f"{voter}弃票" if is_abstain else f"{voter}投票给{target}")
 
             if len(recent_messages) >= 2:
                 break
@@ -482,11 +485,11 @@ class InformationFilter:
             else:
                 return [ActionType.PASS]
 
-        elif phase == "speech":
+        elif phase in ("speech", "discussion"):
             return [ActionType.SPEAK]
 
         elif phase == "vote":
-            return [ActionType.VOTE]
+            return [ActionType.VOTE, ActionType.PASS]
 
         elif phase == "hunter_shoot":
             return [ActionType.SHOOT, ActionType.PASS]
@@ -531,7 +534,7 @@ class InformationFilter:
                 return []
 
         elif phase == "vote":
-            return [p.player_id for p in true_state.players.values() if p.alive]
+            return [p.player_id for p in true_state.players.values() if p.alive and p.player_id != player.player_id] + ["abstain"]
 
         elif phase == "hunter_shoot":
             return [pid for pid in alive_players if pid != player.player_id]
@@ -558,13 +561,21 @@ class InformationFilter:
                 Role.HUNTER: "请发言，可以隐藏身份，帮助好人找出狼人。",
                 Role.VILLAGER: "请发言，分析局势，找出你怀疑的狼人。"
             },
+            "discussion": {
+                Role.WEREWOLF: "自由讨论阶段：回应质疑、追问他人或总结局势。必须以好人视角发言，不要暴露狼队友或私有信息。",
+                Role.SEER: "自由讨论阶段：回应质疑、追问矛盾点或总结局势。只能基于真实查验结果和公开信息，不得编造身份。",
+                Role.WITCH: "自由讨论阶段：回应质疑、追问矛盾点或总结局势。不得泄露未公开药品状态。",
+                Role.GUARD: "自由讨论阶段：回应质疑、追问矛盾点或总结局势。不得泄露未公开守护信息。",
+                Role.HUNTER: "自由讨论阶段：回应质疑、追问矛盾点或总结局势。被质疑时可防守，但不要无证据威胁开枪。",
+                Role.VILLAGER: "自由讨论阶段：回应质疑、追问他人或总结局势。必须区分事实、声明和未验证指控。"
+            },
             "vote": {
-                Role.WEREWOLF: "请投票，优先投出局好人，不要投狼队友。",
-                Role.SEER: "请投票，投给你最怀疑的狼人。请在reason_summary中给出具体证据。",
-                Role.WITCH: "请投票，投给你最怀疑的狼人。请在reason_summary中给出具体证据。",
-                Role.GUARD: "请投票，投给你最怀疑的狼人。请在reason_summary中给出具体证据。",
-                Role.HUNTER: "请投票，投给你最怀疑的狼人。请在reason_summary中给出具体证据。",
-                Role.VILLAGER: "请投票，投给你最怀疑的狼人。请在reason_summary中给出具体证据。"
+                Role.WEREWOLF: "请投票，优先投出局好人，不要投狼队友；证据不足时可选择target为abstain弃票。",
+                Role.SEER: "请投票，投给你最怀疑的狼人。请在reason_summary中给出具体证据；证据不足时可选择target为abstain弃票。",
+                Role.WITCH: "请投票，投给你最怀疑的狼人。请在reason_summary中给出具体证据；证据不足时可选择target为abstain弃票。",
+                Role.GUARD: "请投票，投给你最怀疑的狼人。请在reason_summary中给出具体证据；证据不足时可选择target为abstain弃票。",
+                Role.HUNTER: "请投票，投给你最怀疑的狼人。请在reason_summary中给出具体证据；证据不足时可选择target为abstain弃票。",
+                Role.VILLAGER: "请投票，投给你最怀疑的狼人。请在reason_summary中给出具体证据；证据不足时可选择target为abstain弃票。"
             },
             "hunter_shoot": {
                 Role.HUNTER: "你被投票出局了，请选择你要开枪带走的目标，优先带走狼人。不带走请选pass。"
@@ -658,11 +669,11 @@ class InformationFilter:
             ActionType.VOTE: {
                 "type": "object",
                 "properties": {
-                    "action_type": {"type": "string", "enum": ["vote"]},
-                    "target": {"type": "string"},
+                    "action_type": {"type": "string", "enum": ["vote", "pass"]},
+                    "target": {"type": ["string", "null"], "description": "玩家ID，或abstain表示弃票"},
                     "reason_summary": {"type": "string"}
                 },
-                "required": ["action_type", "target"]
+                "required": ["action_type"]
             },
             ActionType.PASS: {
                 "type": "object",
@@ -740,6 +751,7 @@ class InformationFilter:
             'phase': phase,
             'alive_players': [p.player_id for p in true_state.players.values() if p.alive],
             'dead_players': [p.player_id for p in true_state.players.values() if not p.alive],
+            'eliminated_players': [p.player_id for p in true_state.players.values() if not p.alive],
             'public_history': public_history[-20:]
         }
 

@@ -115,6 +115,9 @@ class EvolutionManager:
                 eliminated = engine.process_vote()
                 if eliminated:
                     engine.phase_manager.advance_to_judgement()
+                elif getattr(engine.state, 'vote_max_retries_reached', False):
+                    engine.state.vote_max_retries_reached = False
+                    engine.phase_manager.advance_to_next_night()
                 else:
                     engine.clear_votes()
                     continue

@@ -1,9 +1,14 @@
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
+from dotenv import load_dotenv
+load_dotenv()
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query, Body
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
+from pydantic import BaseModel
 import uuid
 import json
+import os
 from datetime import datetime
 from ..game.game_engine import GameEngine
 from ..communication.message_bus import MessageBus, MessageType
@@ -16,7 +21,11 @@ from ..agents.guard_agent import GuardAgent
 from ..agents.villager_agent import VillagerAgent
 from ..agents.llm_integration import llm_client
 from ..game.role_manager import Role
-from ..game.phase_manager import GamePhase
+from ..game.models import ActionType
+from ..game.phase_manager import GamePhase, NightPhase
+from ..evaluation.reviewer import GameReviewer
+from ..db.database import SessionLocal
+from ..db.repositories import AgentMemoryRepository, GameEventRepository, GameRepository
 import asyncio
 
 
@@ -25,6 +34,15 @@ class WebSocketConnection:
     websocket: WebSocket
     view_mode: str = "public"
     viewer_id: Optional[str] = None
+
+
+class StartGameRequest(BaseModel):
+    player_count: int = 12
+    roles: Optional[List[str]] = None
+
+
+class SpeedRequest(BaseModel):
+    speed: int = 1
 
 
 app = FastAPI(title="狼人杀多智能体系统 API", version="1.0")
@@ -37,11 +55,232 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+def _db_session():
+    return SessionLocal()
+
 active_games: Dict[str, GameEngine] = {}
 message_buses: Dict[str, MessageBus] = {}
 logs: Dict[str, GameLogger] = {}
 agents: Dict[str, Dict[str, Any]] = {}
 websocket_connections: Dict[str, List[WebSocketConnection]] = {}
+
+
+def _is_privileged_view(view_mode: str) -> bool:
+    return view_mode in {"debug", "god"}
+
+
+def _visible_event_payload(event_type: str, data: Dict[str, Any], view_mode: str) -> Dict[str, Any]:
+    visible_data = data.copy()
+    if event_type == "night_end" and not _is_privileged_view(view_mode):
+        visible_data.pop("night_actions", None)
+    return visible_data
+
+
+_HISTORY_SENSITIVE_KEYS = {
+    "role",
+    "roles",
+    "role_assignments",
+    "true_role",
+    "hidden_role",
+    "private_state",
+    "true_state",
+    "werewolf_teammates",
+    "teammates",
+    "night_actions",
+    "debug_reasoning",
+    "full_reasoning",
+}
+
+
+_HISTORY_PRIVATE_EVENT_TYPES = {
+    "night_action",
+    "werewolf_kill",
+    "seer_check",
+    "witch_save",
+    "witch_poison",
+    "guard_protect",
+    "wolf_vote",
+    "wolf_vote_resolution",
+    "phase_resolution",
+    "agent_decision",
+    "action_repair",
+    "action_fallback",
+    "llm_io",
+    "role_assignment",
+    "memory_retrieved",
+    "memory_updated",
+    "agent_observation_built",
+    "agent_analysis_generated",
+    "agent_plan_generated",
+    "agent_review_generated",
+    "agent_patch_suggestions_generated",
+}
+
+
+def _redact_history_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _redact_history_value(item)
+            for key, item in value.items()
+            if key not in _HISTORY_SENSITIVE_KEYS
+        }
+    if isinstance(value, list):
+        return [_redact_history_value(item) for item in value]
+    return value
+
+
+def _sanitize_history_event_for_view(event: Dict[str, Any], visibility: str) -> Dict[str, Any]:
+    if visibility == "debug":
+        return event
+    sanitized = dict(event)
+    sanitized["payload"] = _redact_history_value(sanitized.get("payload") or {})
+    return sanitized
+
+
+def _history_event_allowed_for_view(event: Dict[str, Any], visibility: str) -> bool:
+    if visibility == "debug":
+        return True
+    return event.get("event_type") not in _HISTORY_PRIVATE_EVENT_TYPES
+
+
+def _allowed_night_roles(night_subphase: Optional[NightPhase]) -> List[Role]:
+    if night_subphase == NightPhase.WEREWOLF_ACTION:
+        return [Role.WEREWOLF]
+    if night_subphase == NightPhase.SEER_ACTION:
+        return [Role.SEER]
+    if night_subphase == NightPhase.WITCH_ACTION:
+        return [Role.WITCH]
+    if night_subphase == NightPhase.GUARD_ACTION:
+        return [Role.GUARD]
+    return []
+
+
+def _is_night_actor_allowed(engine: GameEngine, player_id: str) -> bool:
+    if not engine.phase_manager.is_night_phase() or not engine.phase_manager.night_subphase:
+        return False
+    player = engine.state.players.get(player_id)
+    if not player or not player.alive:
+        return False
+    return player.role in _allowed_night_roles(engine.phase_manager.night_subphase)
+
+
+def _night_subphase_actor_ids(engine: GameEngine) -> List[str]:
+    allowed_roles = _allowed_night_roles(engine.phase_manager.night_subphase)
+    if not allowed_roles:
+        return []
+    candidate_ids = [
+        pid
+        for pid, player in engine.state.players.items()
+        if player.alive and player.role in allowed_roles
+    ]
+    if not candidate_ids:
+        return []
+    if engine.phase_manager.night_subphase == NightPhase.WEREWOLF_ACTION:
+        leader = getattr(engine.state, "wolf_leader", None)
+        if leader in candidate_ids:
+            return [leader]
+    return [candidate_ids[0]]
+
+
+PLAYER_PROFILES = [
+    {
+        "display_name": "林舟",
+        "avatar_key": "calm-analyst",
+        "title": "冷静分析位",
+        "personality": "克制、重证据",
+        "speech_style": "短句复盘，先给结论再补理由",
+        "short_bio": "习惯把票型和发言矛盾拆开看，少情绪多结构。",
+    },
+    {
+        "display_name": "许燃",
+        "avatar_key": "bold-pusher",
+        "title": "强势带队位",
+        "personality": "果断、压迫感强",
+        "speech_style": "直接点名，喜欢逼问和归票",
+        "short_bio": "喜欢主动制造焦点，用压力测试别人的反应。",
+    },
+    {
+        "display_name": "南栀",
+        "avatar_key": "soft-observer",
+        "title": "温和观察位",
+        "personality": "敏感、细腻",
+        "speech_style": "语气柔和，会引用细节变化",
+        "short_bio": "很少第一时间站边，更擅长捕捉态度转折。",
+    },
+    {
+        "display_name": "陈砚",
+        "avatar_key": "logic-scribe",
+        "title": "票型记录员",
+        "personality": "严谨、慢热",
+        "speech_style": "按时间线列点，强调可验证事实",
+        "short_bio": "会记住每个人前后发言，擅长找矛盾。",
+    },
+    {
+        "display_name": "沈星",
+        "avatar_key": "dramatic-seer",
+        "title": "高光发言位",
+        "personality": "外放、有表演欲",
+        "speech_style": "情绪饱满，喜欢给全场明确剧本",
+        "short_bio": "发言很有感染力，但偶尔会因为自信过头吃反噬。",
+    },
+    {
+        "display_name": "顾白",
+        "avatar_key": "quiet-voter",
+        "title": "沉默关键票",
+        "personality": "谨慎、少言",
+        "speech_style": "发言短，投票理由通常很尖锐",
+        "short_bio": "不爱抢麦，但关键轮次常常能给出决定性判断。",
+    },
+    {
+        "display_name": "唐洛",
+        "avatar_key": "chaos-maker",
+        "title": "搅局试探位",
+        "personality": "跳脱、爱试探",
+        "speech_style": "反问多，常抛出非主流视角",
+        "short_bio": "会故意制造小混乱，看谁急着接招。",
+    },
+    {
+        "display_name": "纪衡",
+        "avatar_key": "steady-guard",
+        "title": "稳健防守位",
+        "personality": "保守、重容错",
+        "speech_style": "不轻易定狼，偏向排坑和保守归票",
+        "short_bio": "喜欢降低误伤概率，常替弱势发言者留余地。",
+    },
+    {
+        "display_name": "苏禾",
+        "avatar_key": "empathy-reader",
+        "title": "状态捕手",
+        "personality": "共情强、读空气",
+        "speech_style": "关注情绪和互动姿态",
+        "short_bio": "擅长从紧张、回避和接话方式里找信息。",
+    },
+    {
+        "display_name": "陆青",
+        "avatar_key": "risk-taker",
+        "title": "冒险冲锋位",
+        "personality": "激进、敢赌",
+        "speech_style": "快速站边，愿意承担归错风险",
+        "short_bio": "相信早期态度能换信息，常推动局势加速。",
+    },
+    {
+        "display_name": "白芷",
+        "avatar_key": "patient-healer",
+        "title": "耐心盘逻辑位",
+        "personality": "温稳、耐心",
+        "speech_style": "逐个回应，不喜欢跳过争议点",
+        "short_bio": "能把混乱发言重新整理成观众看得懂的线索。",
+    },
+    {
+        "display_name": "孟川",
+        "avatar_key": "late-game-closer",
+        "title": "残局收束位",
+        "personality": "沉着、后程发力",
+        "speech_style": "前期藏锋，后期集中输出",
+        "short_bio": "越到残局越冷静，擅长从投票链里找最后一狼。",
+    },
+]
 
 
 def create_agent(player_id: str, role: Role, logger: GameLogger) -> Any:
@@ -60,6 +299,410 @@ def create_agent(player_id: str, role: Role, logger: GameLogger) -> Any:
     return None
 
 
+def _initialize_game(
+    player_count: int,
+    use_unified_player_agent: bool = True,
+    use_legacy_agent: bool = True,
+) -> Dict[str, Any]:
+    from ..game.role_manager import RoleManager
+
+    RoleManager.get_default_role_distribution(player_count)
+
+    game_id = str(uuid.uuid4())[:8]
+    player_ids = [f"player_{i}" for i in range(1, player_count + 1)]
+
+    game_logger = GameLogger()
+    message_bus = MessageBus()
+    game_engine = GameEngine(
+        game_logger,
+        message_bus,
+        use_unified_player_agent=use_unified_player_agent,
+        use_legacy_agent=use_legacy_agent
+    )
+
+    game_engine.initialize_game(player_ids, game_id)
+    game_engine.is_paused = False
+    game_engine.playback_speed = 1
+
+    active_games[game_id] = game_engine
+    message_buses[game_id] = message_bus
+    logs[game_id] = game_logger
+    websocket_connections[game_id] = []
+
+    game_agents: Dict[str, Any] = {}
+    for player_id in player_ids:
+        player = game_engine.state.players[player_id]
+        agent = create_agent(player_id, player.role, game_logger)
+        if agent:
+            game_agents[player_id] = agent
+
+    agents[game_id] = game_agents
+
+    wolf_team = [pid for pid, agent in game_agents.items() if isinstance(agent, WerewolfAgent)]
+    for pid in wolf_team:
+        if isinstance(game_agents[pid], WerewolfAgent):
+            game_agents[pid].set_wolf_team(wolf_team)
+
+    return {
+        "game_id": game_id,
+        "player_ids": player_ids,
+        "engine": game_engine,
+    }
+
+
+_NIGHT_SUBPHASE_LABELS = {
+    'werewolf_action': '狼人行动',
+    'seer_action': '预言家行动',
+    'witch_action': '女巫行动',
+    'guard_action': '守卫行动',
+    'night_resolve': '夜晚结算',
+}
+
+
+def _get_vote_state(engine: GameEngine) -> Dict[str, Any]:
+    return {
+        'votes': getattr(engine.state, 'votes', {}),
+        'vote_results': engine.get_vote_results(),
+        'abstain_count': engine.get_abstain_count(),
+        'last_vote_result': getattr(engine.state, 'last_vote_result', {}),
+    }
+
+
+def _format_night_subphase_message(previous_subphase: Optional[str], next_subphase: Optional[str]) -> str:
+    previous_label = _NIGHT_SUBPHASE_LABELS.get(previous_subphase, '夜晚行动')
+    next_label = _NIGHT_SUBPHASE_LABELS.get(next_subphase)
+    if next_label:
+        return f'{previous_label}完成，进入{next_label}'
+    return f'{previous_label}完成，进入夜晚结算'
+
+
+def _profile_for_seat(seat: int) -> Dict[str, str]:
+    return PLAYER_PROFILES[(seat - 1) % len(PLAYER_PROFILES)]
+
+
+def _extract_public_speech_log(public_history: List[Dict[str, Any]], limit: int = 20) -> List[Dict[str, Any]]:
+    speeches = []
+    for event in public_history:
+        event_type = event.get("type", event.get("event_type"))
+        if event_type not in ("public_speech", "speech"):
+            continue
+        speeches.append({
+            "player_id": event.get("player_id", event.get("speaker_id")),
+            "content": event.get("content", ""),
+            "day": event.get("day", event.get("day_count")),
+            "created_at": event.get("timestamp", datetime.now().isoformat()),
+        })
+    return speeches[-limit:]
+
+
+def _get_current_speech_day(engine: GameEngine) -> int:
+    if engine.phase_manager.is_vote_phase():
+        return engine.phase_manager.day_count
+    if engine.phase_manager.is_day_phase():
+        return engine.phase_manager.day_count
+    if engine.phase_manager.current_phase == GamePhase.NIGHT and engine.phase_manager.day_count > 1:
+        return engine.phase_manager.day_count - 1
+    return engine.phase_manager.day_count
+
+
+def _extract_day_speech_log(public_history: List[Dict[str, Any]], day: int, limit: int = 20) -> List[Dict[str, Any]]:
+    speeches = []
+    for event in public_history:
+        event_type = event.get("type", event.get("event_type"))
+        if event_type not in ("public_speech", "speech"):
+            continue
+        event_day = event.get("day", event.get("day_count"))
+        if event_day != day:
+            continue
+        speeches.append({
+            "player_id": event.get("player_id", event.get("speaker_id")),
+            "content": event.get("content", ""),
+            "day": event_day,
+            "created_at": event.get("timestamp", datetime.now().isoformat()),
+        })
+    return speeches[-limit:]
+
+
+def _collect_game_events(game_id: str, engine: GameEngine) -> List[Dict[str, Any]]:
+    raw_logs = logs.get(game_id).get_game_logs(game_id) if game_id in logs else []
+    merged = list(raw_logs or [])
+    merged.extend(engine.state.history or [])
+    merged.sort(key=lambda x: x.get('timestamp', x.get('created_at', '')), reverse=False)
+    return merged
+
+
+def _player_public_name(engine: GameEngine, player_id: Optional[str]) -> str:
+    if not player_id:
+        return "-"
+    player_ids = list(engine.state.players.keys())
+    seat = player_ids.index(player_id) + 1 if player_id in player_ids else player_id.replace("player_", "")
+    profile = _profile_for_seat(int(seat)) if str(seat).isdigit() else {}
+    display_name = profile.get("display_name", player_id)
+    return f"P{seat} {display_name}"
+
+
+def _event_data(event: Dict[str, Any]) -> Dict[str, Any]:
+    data = event.get("data")
+    if isinstance(data, dict):
+        return data
+    payload = event.get("payload")
+    if isinstance(payload, dict):
+        return payload
+    return event
+
+
+def _build_game_summary(game_id: str, engine: GameEngine) -> Dict[str, Any]:
+    winner = engine.check_game_end()
+    winner_str = winner.value if winner else None
+    events = _collect_game_events(game_id, engine)
+    votes = []
+    speeches = []
+    turning_points = []
+
+    for event in events:
+        event_type = event.get("event_type", event.get("type", ""))
+        data = _event_data(event)
+        if event_type in ("speech", "public_speech"):
+            speaker = data.get("player_id", data.get("speaker_id", event.get("player_id")))
+            content = data.get("content", event.get("content", ""))
+            if speaker and content:
+                speeches.append({
+                    "player_id": speaker,
+                    "content": content,
+                    "day": data.get("day", event.get("day", event.get("day_count", 1))),
+                })
+        elif event_type == "vote":
+            voter = data.get("voter", data.get("voter_id", event.get("voter_id")))
+            target = data.get("target", data.get("target_id", event.get("target_id")))
+            if voter and target:
+                votes.append({"voter": voter, "target": target})
+        elif event_type == "vote_end":
+            eliminated = data.get("eliminated")
+            if eliminated:
+                turning_points.append(f"投票阶段淘汰了 {_player_public_name(engine, eliminated)}")
+        elif event_type == "night_end":
+            eliminated = data.get("eliminated", [])
+            if eliminated:
+                eliminated_list = eliminated if isinstance(eliminated, list) else [eliminated]
+                names = "、".join(_player_public_name(engine, pid) for pid in eliminated_list)
+                turning_points.append(f"夜晚结算公开死亡：{names}")
+        elif event_type in ("game_end", "game_over"):
+            event_winner = data.get("winner", winner_str)
+            if event_winner:
+                turning_points.append(f"游戏结束，{'狼人阵营' if event_winner == 'werewolf' else '好人阵营'}获胜")
+
+    if not turning_points:
+        turning_points.append("对局仍在推进，关键转折点将在淘汰和胜负产生后更新")
+
+    vote_pressure: Dict[str, int] = {}
+    vote_activity: Dict[str, int] = {}
+    for vote in votes:
+        vote_pressure[vote["target"]] = vote_pressure.get(vote["target"], 0) + 1
+        vote_activity[vote["voter"]] = vote_activity.get(vote["voter"], 0) + 1
+
+    speech_activity: Dict[str, int] = {}
+    for speech in speeches:
+        speech_activity[speech["player_id"]] = speech_activity.get(speech["player_id"], 0) + 1
+
+    def player_team(player_id: str) -> str:
+        player = engine.state.players[player_id]
+        return player.get_team().value
+
+    winning_players = [
+        pid for pid, player in engine.state.players.items()
+        if winner_str and player_team(pid) == winner_str
+    ]
+    losing_players = [
+        pid for pid, player in engine.state.players.items()
+        if winner_str and player_team(pid) != winner_str
+    ]
+
+    def player_score(player_id: str) -> int:
+        alive_bonus = 3 if engine.state.players[player_id].alive else 0
+        return alive_bonus + speech_activity.get(player_id, 0) * 2 + vote_activity.get(player_id, 0)
+
+    mvp_id = max(winning_players, key=player_score) if winning_players else None
+    scapegoat_id = max(losing_players, key=lambda pid: vote_pressure.get(pid, 0) + (0 if engine.state.players[pid].alive else 2)) if losing_players else None
+    best_speech = max(speeches, key=lambda item: len(item.get("content", "")), default=None)
+    decisive_vote = votes[-1] if votes else None
+
+    role_performance = []
+    for seat, (pid, player) in enumerate(engine.state.players.items(), start=1):
+        profile = _profile_for_seat(seat)
+        role_performance.append({
+            "player_id": pid,
+            "seat": seat,
+            "display_name": profile["display_name"],
+            "role": player.role.value,
+            "team": player.get_team().value,
+            "alive": player.alive,
+            "speech_count": speech_activity.get(pid, 0),
+            "vote_count": vote_activity.get(pid, 0),
+            "received_votes": vote_pressure.get(pid, 0),
+            "summary": f"{profile['title']}，发言 {speech_activity.get(pid, 0)} 次，投票 {vote_activity.get(pid, 0)} 次。",
+        })
+
+    winner_label = "狼人阵营" if winner_str == "werewolf" else "好人阵营" if winner_str == "good" else "未分出胜负"
+    timeline_summary = f"本局进行到第 {engine.phase_manager.day_count} 天，{winner_label}。公开发言 {len(speeches)} 条，公开投票 {len(votes)} 票。"
+
+    mvp = {
+        "player_id": mvp_id,
+        "name": _player_public_name(engine, mvp_id),
+        "reason": "在胜方中综合存活、发言和投票贡献最高",
+    } if mvp_id else None
+    scapegoat = {
+        "player_id": scapegoat_id,
+        "name": _player_public_name(engine, scapegoat_id),
+        "reason": "败方中承受票压或出局影响较大",
+    } if scapegoat_id else None
+    best_speech_obj = {
+        "player_id": best_speech["player_id"],
+        "name": _player_public_name(engine, best_speech["player_id"]),
+        "content": best_speech["content"],
+        "day": best_speech.get("day"),
+    } if best_speech else None
+    decisive_vote_obj = {
+        "voter": decisive_vote["voter"],
+        "voter_name": _player_public_name(engine, decisive_vote["voter"]),
+        "target": decisive_vote["target"],
+        "target_name": _player_public_name(engine, decisive_vote["target"]),
+    } if decisive_vote else None
+
+    share_lines = [
+        "AI狼人杀复盘",
+        f"对局: {game_id}",
+        f"胜方: {winner_label}",
+        f"MVP: {mvp['name'] if mvp else '-'}",
+        f"最佳发言: {best_speech_obj['name'] if best_speech_obj else '-'}",
+        "关键转折:",
+        *[f"- {point}" for point in turning_points[:5]],
+    ]
+
+    return {
+        "winner": winner_str,
+        "key_turning_points": turning_points[:8],
+        "mvp": mvp,
+        "scapegoat": scapegoat,
+        "best_speech": best_speech_obj,
+        "decisive_vote": decisive_vote_obj,
+        "role_performance": role_performance,
+        "timeline_summary": timeline_summary,
+        "share_text": "\n".join(share_lines),
+    }
+
+
+def _build_public_game_state(game_id: str, engine: GameEngine) -> Dict[str, Any]:
+    """Build the MVP public spectator state without hidden roles or night targets."""
+    phase = engine.phase_manager.current_phase.value
+    winner = engine.check_game_end()
+    is_game_over = phase == GamePhase.GAME_OVER.value or winner is not None
+    public_history = engine.get_public_history()
+    vote_state = _get_vote_state(engine)
+    speech_day = _get_current_speech_day(engine)
+
+    players = []
+    alive_players = engine.get_alive_player_ids()
+    eliminated_players = engine.state.eliminated_players.copy()
+    current_speaker = getattr(engine.state, "current_speaker", None)
+
+    for seat, (pid, player) in enumerate(engine.state.players.items(), start=1):
+        profile = _profile_for_seat(seat)
+        role_revealed = is_game_over or pid in eliminated_players
+        vote_target = vote_state["votes"].get(pid)
+        status_tags = []
+        if not player.alive:
+            status_tags.append("已出局")
+        if current_speaker == pid:
+            status_tags.append("正在发言")
+        if vote_target:
+            if vote_target == GameEngine.ABSTAIN_TARGET:
+                status_tags.append("已弃票")
+            else:
+                status_tags.append(f"已投 P{vote_target.replace('player_', '')}")
+
+        players.append({
+            "id": pid,
+            "player_id": pid,
+            "seat": seat,
+            "name": f"P{seat}",
+            "display_name": profile["display_name"],
+            "avatar_key": profile["avatar_key"],
+            "title": profile["title"],
+            "personality": profile["personality"],
+            "speech_style": profile["speech_style"],
+            "short_bio": profile["short_bio"],
+            "is_alive": player.alive,
+            "alive": player.alive,
+            "role_revealed": role_revealed,
+            "public_role": player.role.value if role_revealed else None,
+            "role": player.role.value if role_revealed else None,
+            "status_tags": status_tags,
+            "suspicion_level": None,
+            "vote_target": vote_target,
+            "is_current_speaker": current_speaker == pid,
+            "is_ai": True,
+            "status": "active" if player.alive else "eliminated",
+            "public_claim": None,
+        })
+
+    public_events = []
+    for index, raw in enumerate(public_history[-30:]):
+        public_events.append(_normalize_event(raw, game_id, index))
+
+    key_event = None
+    if public_events:
+        latest = public_events[-1]
+        payload = latest.get("payload", {})
+        key_event = payload.get("message") or payload.get("content") or latest.get("type")
+
+    vote_result = vote_state["vote_results"] or None
+
+    summary = _build_game_summary(game_id, engine) if is_game_over else None
+
+    return {
+        "game_id": game_id,
+        "status": "finished" if is_game_over else "running",
+        "phase": phase,
+        "subphase": engine.phase_manager.night_subphase.value if engine.phase_manager.night_subphase else None,
+        "day": engine.phase_manager.day_count,
+        "day_count": engine.phase_manager.day_count,
+        "round": engine.round_number,
+        "speed": getattr(engine, "playback_speed", 1),
+        "is_paused": getattr(engine, "is_paused", False),
+        "players": players,
+        "alive_players": alive_players,
+        "dead_players": [pid for pid, p in engine.state.players.items() if not p.alive],
+        "eliminated_players": eliminated_players,
+        "current_speaker": current_speaker,
+        "current_actor": current_speaker,
+        "discussion_participants": getattr(engine.state, "discussion_order", []) or [],
+        "discussion_summary_speaker": getattr(engine.state, "discussion_summary_speaker", None),
+        "pending_hunter_shooter": getattr(engine.state, "pending_hunter_shooter", None),
+        "current_action": None,
+        "key_event": key_event,
+        "public_events": public_events,
+        "speech_log": _extract_day_speech_log(public_history, speech_day),
+        "current_speech_day": speech_day,
+        "recent_events": public_events[-20:],
+        "public_history": public_history[-20:],
+        "votes": vote_state["votes"],
+        "vote_results": vote_state["vote_results"],
+        "vote_result": vote_result,
+        "revealed_deaths": [
+            {
+                "player_id": pid,
+                "public_role": engine.state.players[pid].role.value
+            }
+            for pid in eliminated_players
+            if pid in engine.state.players
+        ],
+        "game_over": is_game_over,
+        "winner": winner.value if winner else None,
+        "summary": summary,
+        "debug": None,
+    }
+
+
 async def broadcast_game_state(game_id: str, event_type: str, data: Dict[str, Any]):
     if game_id not in websocket_connections or game_id not in active_games:
         return
@@ -72,28 +715,30 @@ async def broadcast_game_state(game_id: str, event_type: str, data: Dict[str, An
     
     for conn in connections:
         try:
-            visible_data = data.copy()
+            visible_data = _visible_event_payload(event_type, data, conn.view_mode)
             if event_type in ['initial_state', 'state_update']:
-                visible_state = engine.get_visible_state(view_mode=conn.view_mode, viewer_id=conn.viewer_id)
-                visible_state.update({
-                    'phase': engine.phase_manager.current_phase.value,
-                    'subphase': engine.phase_manager.night_subphase.value if engine.phase_manager.night_subphase else None,
-                    'day_count': engine.phase_manager.day_count,
-                    'vote_results': engine.get_vote_results(),
-                    'winner': engine.check_game_end().value if engine.check_game_end() else None
-                })
-                if conn.view_mode == 'debug':
-                    players_info = {}
-                    for pid, player in engine.state.players.items():
-                        players_info[pid] = {
-                            'player_id': pid,
-                            'role': player.role.value,
-                            'alive': player.alive,
-                            'team': player.get_team().value
-                        }
-                    visible_state['players'] = players_info
-                    visible_state['votes'] = engine.state.votes
-                visible_data = visible_state
+                if conn.view_mode == 'public':
+                    visible_data = _build_public_game_state(game_id, engine)
+                else:
+                    visible_state = engine.get_visible_state(view_mode=conn.view_mode, viewer_id=conn.viewer_id)
+                    visible_state.update({
+                        'phase': engine.phase_manager.current_phase.value,
+                        'subphase': engine.phase_manager.night_subphase.value if engine.phase_manager.night_subphase else None,
+                        'day_count': engine.phase_manager.day_count,
+                        **_get_vote_state(engine),
+                        'winner': engine.check_game_end().value if engine.check_game_end() else None
+                    })
+                    if conn.view_mode == 'debug':
+                        players_info = {}
+                        for pid, player in engine.state.players.items():
+                            players_info[pid] = {
+                                'player_id': pid,
+                                'role': player.role.value,
+                                'alive': player.alive,
+                                'team': player.get_team().value
+                            }
+                        visible_state['players'] = players_info
+                    visible_data = visible_state
             
             message = json.dumps({
                 'event_type': event_type,
@@ -111,44 +756,68 @@ async def broadcast_game_state(game_id: str, event_type: str, data: Dict[str, An
             websocket_connections[game_id].remove(conn)
 
 
+@app.post("/api/games", status_code=201)
+async def create_game(
+    body: StartGameRequest = Body(StartGameRequest())
+) -> Dict[str, Any]:
+    """契约接口：创建对局。POST /api/games"""
+    actual_player_count = body.player_count
+    try:
+        created = _initialize_game(actual_player_count)
+    except ValueError:
+        from fastapi import HTTPException
+        raise HTTPException(
+            status_code=400,
+            detail=f"不支持的人数: {actual_player_count}。支持的人数: 9 或 12"
+        )
+
+    game_id = created["game_id"]
+    player_ids = created["player_ids"]
+    game_engine = created["engine"]
+
+    await broadcast_game_state(game_id, 'game_start', {
+        'player_ids': player_ids,
+        'phase': game_engine.phase_manager.current_phase.value,
+        'day_count': game_engine.phase_manager.day_count
+    })
+
+    return {
+        'game_id': game_id,
+        'phase': game_engine.phase_manager.current_phase.value,
+        'day': 1,
+        'players': []
+    }
+
+
 @app.post("/api/games/start")
 async def start_game(
-    player_count: int = 12,
+    body: StartGameRequest = Body(StartGameRequest()),
+    player_count: int = Query(None, description="玩家数量：9或12"),
     use_unified_player_agent: bool = Query(True, description="是否使用统一PlayerAgent"),
     use_legacy_agent: bool = Query(True, description="是否兼容旧的角色Agent")
 ) -> Dict[str, Any]:
-    game_id = str(uuid.uuid4())[:8]
-    player_ids = [f"player_{i}" for i in range(1, player_count + 1)]
-    
-    game_logger = GameLogger()
-    message_bus = MessageBus()
-    game_engine = GameEngine(
-        game_logger, 
-        message_bus,
-        use_unified_player_agent=use_unified_player_agent,
-        use_legacy_agent=use_legacy_agent
-    )
-    
-    game_engine.initialize_game(player_ids, game_id)
-    
-    active_games[game_id] = game_engine
-    message_buses[game_id] = message_bus
-    logs[game_id] = game_logger
-    websocket_connections[game_id] = []
-    
-    game_agents: Dict[str, Any] = {}
-    for player_id in player_ids:
-        player = game_engine.state.players[player_id]
-        agent = create_agent(player_id, player.role, game_logger)
-        if agent:
-            game_agents[player_id] = agent
-    
-    agents[game_id] = game_agents
-    
-    wolf_team = [pid for pid, agent in game_agents.items() if isinstance(agent, WerewolfAgent)]
-    for pid in wolf_team:
-        if isinstance(game_agents[pid], WerewolfAgent):
-            game_agents[pid].set_wolf_team(wolf_team)
+    # JSON body 优先于 query param
+    actual_player_count = body.player_count
+    if player_count is not None:
+        actual_player_count = player_count
+    if body.roles is not None:
+        actual_roles = body.roles
+    try:
+        created = _initialize_game(
+            actual_player_count,
+            use_unified_player_agent=use_unified_player_agent,
+            use_legacy_agent=use_legacy_agent
+        )
+    except ValueError:
+        from fastapi import HTTPException
+        raise HTTPException(
+            status_code=400,
+            detail=f"不支持的人数: {actual_player_count}。支持的人数: 9 或 12"
+        )
+
+    game_id = created["game_id"]
+    player_ids = created["player_ids"]
+    game_engine = created["engine"]
     
     await broadcast_game_state(game_id, 'game_start', {
         'player_ids': player_ids,
@@ -182,8 +851,7 @@ async def get_game_state(
         'phase': engine.phase_manager.current_phase.value,
         'subphase': engine.phase_manager.night_subphase.value if engine.phase_manager.night_subphase else None,
         'day_count': engine.phase_manager.day_count,
-        'votes': engine.state.votes if view_mode == 'debug' else {},
-        'vote_results': engine.get_vote_results(),
+        **_get_vote_state(engine),
         'winner': engine.check_game_end().value if engine.check_game_end() else None
     })
     
@@ -206,6 +874,223 @@ async def get_game_state(
         visible_state['players'] = players_info
     
     return visible_state
+
+
+@app.get("/api/games/{game_id}/public-state")
+async def get_public_game_state(game_id: str) -> Dict[str, Any]:
+    """MVP spectator state: public-only, shaped for the game table UI."""
+    if game_id not in active_games:
+        return {'error': '游戏不存在'}
+
+    return _build_public_game_state(game_id, active_games[game_id])
+
+
+@app.get("/api/history/games")
+async def get_history_games(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    status: Optional[str] = Query(None),
+    winner: Optional[str] = Query(None),
+) -> Dict[str, Any]:
+    db = _db_session()
+    try:
+        games = GameRepository(db).list_games(limit=limit, offset=offset, status=status, winner=winner)
+        return {"games": games, "limit": limit, "offset": offset}
+    finally:
+        db.close()
+
+
+@app.get("/api/history/games/{game_id}")
+async def get_history_game_detail(game_id: str) -> Dict[str, Any]:
+    db = _db_session()
+    try:
+        repo = GameRepository(db)
+        record = repo.get_game(game_id)
+        if not record:
+            return {"error": "历史对局不存在"}
+        detail = repo.serialize_game(record)
+        if game_id in active_games:
+            engine = active_games[game_id]
+            winner = engine.check_win_condition().get("winner")
+            detail["players"] = [
+                {
+                    "player_id": pid,
+                    "alive": player.alive,
+                    "role_revealed": bool(winner) or not player.alive,
+                    "public_role": player.role.value if bool(winner) or not player.alive else None,
+                }
+                for pid, player in engine.state.players.items()
+            ]
+        else:
+            detail["players"] = []
+        return detail
+    finally:
+        db.close()
+
+
+@app.get("/api/history/games/{game_id}/events")
+async def get_history_game_events(
+    game_id: str,
+    visibility: str = Query("public", pattern="^(public|player|debug)$"),
+    player_id: Optional[str] = Query(None),
+    phase: Optional[str] = Query(None),
+    event_type: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> Dict[str, Any]:
+    db = _db_session()
+    try:
+        events = GameEventRepository(db).list_events(
+            game_id=game_id,
+            visibility=visibility,
+            player_id=player_id,
+            phase=phase,
+            event_type=event_type,
+            limit=limit,
+            offset=offset,
+        )
+        events = [
+            _sanitize_history_event_for_view(event, visibility)
+            for event in events
+            if _history_event_allowed_for_view(event, visibility)
+        ]
+        return {"game_id": game_id, "events": events, "visibility": visibility}
+    finally:
+        db.close()
+
+
+@app.get("/api/history/games/{game_id}/decisions")
+async def get_history_game_decisions(
+    game_id: str,
+    agent_id: Optional[str] = Query(None),
+    phase: Optional[str] = Query(None),
+    action_source: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> Dict[str, Any]:
+    db = _db_session()
+    try:
+        decisions = GameEventRepository(db).list_decisions(
+            game_id=game_id,
+            agent_id=agent_id,
+            phase=phase,
+            action_source=action_source,
+            limit=limit,
+            offset=offset,
+        )
+        return {"game_id": game_id, "decisions": decisions}
+    finally:
+        db.close()
+
+
+@app.get("/api/memory/agents")
+async def get_memory_agents() -> Dict[str, Any]:
+    db = _db_session()
+    try:
+        return {"agents": AgentMemoryRepository(db).list_agents()}
+    finally:
+        db.close()
+
+
+@app.get("/api/memory/agents/{agent_id}")
+async def get_agent_memories(
+    agent_id: str,
+    memory_type: Optional[str] = Query(None),
+    role: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> Dict[str, Any]:
+    db = _db_session()
+    try:
+        memories = AgentMemoryRepository(db).query_memories(
+            agent_id=agent_id,
+            memory_type=memory_type,
+            role=role,
+            limit=limit,
+            offset=offset,
+        )
+        for memory in memories:
+            metadata = memory.get("metadata") or {}
+            memory["metadata"] = _redact_history_value(metadata)
+        return {"agent_id": agent_id, "memories": memories}
+    finally:
+        db.close()
+
+
+@app.get("/api/memory/agents/{agent_id}/usage")
+async def get_agent_memory_usage(
+    agent_id: str,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> Dict[str, Any]:
+    db = _db_session()
+    try:
+        usage = AgentMemoryRepository(db).list_usage(agent_id=agent_id, limit=limit, offset=offset)
+        return {"agent_id": agent_id, "usage": usage}
+    finally:
+        db.close()
+
+
+@app.post("/api/games/{game_id}/pause")
+async def pause_game(game_id: str) -> Dict[str, Any]:
+    if game_id not in active_games:
+        return {'error': '游戏不存在'}
+
+    engine = active_games[game_id]
+    engine.is_paused = True
+    await broadcast_game_state(game_id, 'state_update', {})
+    return _build_public_game_state(game_id, engine)
+
+
+@app.post("/api/games/{game_id}/resume")
+async def resume_game(game_id: str) -> Dict[str, Any]:
+    if game_id not in active_games:
+        return {'error': '游戏不存在'}
+
+    engine = active_games[game_id]
+    engine.is_paused = False
+    await broadcast_game_state(game_id, 'state_update', {})
+    return _build_public_game_state(game_id, engine)
+
+
+@app.post("/api/games/{game_id}/speed")
+async def set_game_speed(
+    game_id: str,
+    body: SpeedRequest = Body(SpeedRequest())
+) -> Dict[str, Any]:
+    if game_id not in active_games:
+        return {'error': '游戏不存在'}
+    if body.speed not in (1, 2, 4, 8):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="speed 仅支持 1、2、4、8")
+
+    engine = active_games[game_id]
+    engine.playback_speed = body.speed
+    await broadcast_game_state(game_id, 'state_update', {})
+    return _build_public_game_state(game_id, engine)
+
+
+@app.post("/api/games/{game_id}/restart")
+async def restart_game(game_id: str) -> Dict[str, Any]:
+    if game_id not in active_games:
+        return {'error': '游戏不存在'}
+
+    old_engine = active_games[game_id]
+    player_count = len(old_engine.state.players) or 12
+    active_games.pop(game_id, None)
+    message_buses.pop(game_id, None)
+    logs.pop(game_id, None)
+    agents.pop(game_id, None)
+    websocket_connections.pop(game_id, None)
+
+    created = _initialize_game(player_count)
+    new_game_id = created["game_id"]
+    await broadcast_game_state(new_game_id, 'game_start', {
+        'player_ids': created["player_ids"],
+        'phase': created["engine"].phase_manager.current_phase.value,
+        'day_count': created["engine"].phase_manager.day_count
+    })
+    return _build_public_game_state(new_game_id, created["engine"])
 
 
 @app.get("/api/games/{game_id}/player/{player_id}")
@@ -245,6 +1130,9 @@ async def perform_night_action(
     
     if player_id not in engine.get_alive_player_ids():
         return {'error': '玩家已出局'}
+
+    if not _is_night_actor_allowed(engine, player_id):
+        return {'error': '当前夜晚子阶段不允许该角色行动'}
     
     player = engine.state.players[player_id]
     result_data = {'player': player_id}
@@ -310,13 +1198,34 @@ async def cast_vote(game_id: str, voter_id: str, target_id: str) -> Dict[str, An
     success = engine.cast_vote(voter_id, target_id)
     
     if success:
+        is_abstain = engine.is_abstain_target(target_id)
         await broadcast_game_state(game_id, 'vote', {
             'voter': voter_id,
-            'target': target_id,
-            'vote_results': engine.get_vote_results()
+            'target': None if is_abstain else target_id,
+            'is_abstain': is_abstain,
+            'vote_results': engine.get_vote_results(),
+            'abstain_count': engine.get_abstain_count(),
         })
+        await broadcast_game_state(game_id, 'state_update', {})
     
-    return {'success': success, 'message': f'{voter_id} 投票给 {target_id}'}
+    message = f'{voter_id} 弃票' if engine.is_abstain_target(target_id) else f'{voter_id} 投票给 {target_id}'
+    return {'success': success, 'message': message, 'is_abstain': engine.is_abstain_target(target_id)}
+
+
+def _build_game_state(game_id: str, engine: GameEngine) -> Dict[str, Any]:
+    """构建契约定义的 GameState 结构"""
+    return _build_public_game_state(game_id, engine)
+
+
+@app.post("/api/games/{game_id}/step")
+async def step_phase(game_id: str) -> Dict[str, Any]:
+    """契约接口：推进一步，返回更新后的 GameState。POST /api/games/{game_id}/step"""
+    result = await advance_phase(game_id)
+    if "error" in result:
+        return result
+
+    engine = active_games[game_id]
+    return _build_game_state(game_id, engine)
 
 
 @app.post("/api/games/{game_id}/advance")
@@ -328,28 +1237,32 @@ async def advance_phase(game_id: str) -> Dict[str, Any]:
     phase_manager = engine.phase_manager
     
     if phase_manager.is_night_phase():
-        if phase_manager.night_subphase:
-            old_subphase = phase_manager.night_subphase.value
-            phase_manager.advance_night_phase()
-            new_subphase = phase_manager.night_subphase.value if phase_manager.night_subphase else None
-            
-            await broadcast_game_state(game_id, 'phase_change', {
-                'phase': 'night',
-                'subphase': new_subphase,
-                'previous_subphase': old_subphase
-            })
-            
-            return {'success': True, 'phase': 'night', 'subphase': new_subphase}
-        else:
+        if phase_manager.night_subphase == NightPhase.NIGHT_RESOLVE:
             eliminated = engine.process_night_actions()
-            phase_manager.advance_to_next_night()
-            
+            phase_manager.advance_to_day()
+
             await broadcast_game_state(game_id, 'night_end', {
                 'eliminated': eliminated,
                 'phase': 'day',
-                'day_count': phase_manager.day_count
+                'day_count': phase_manager.day_count,
+                'message': '夜晚结算完成，进入白天发言',
+                'night_actions': getattr(engine, 'last_night_actions_summary', {})
             })
-            
+
+            opening_message = engine.build_day_opening_summary(eliminated)
+            engine.add_event(
+                'day_opening',
+                day=phase_manager.day_count,
+                message=opening_message,
+                eliminated=eliminated,
+            )
+            await broadcast_game_state(game_id, 'system', {
+                'message': opening_message,
+                'event_kind': 'day_opening',
+                'day_count': phase_manager.day_count,
+                'eliminated': eliminated,
+            })
+
             return {
                 'success': True,
                 'phase': 'day',
@@ -357,36 +1270,148 @@ async def advance_phase(game_id: str) -> Dict[str, Any]:
                 'day_count': phase_manager.day_count,
                 'message': f'夜晚结束，出局玩家: {eliminated}'
             }
+        elif phase_manager.night_subphase:
+            old_subphase = phase_manager.night_subphase.value
+            phase_manager.advance_night_phase()
+            new_subphase = phase_manager.night_subphase.value if phase_manager.night_subphase else None
+            message = _format_night_subphase_message(old_subphase, new_subphase)
+            
+            await broadcast_game_state(game_id, 'phase_change', {
+                'phase': 'night',
+                'subphase': new_subphase,
+                'previous_subphase': old_subphase,
+                'message': message
+            })
+            
+            return {'success': True, 'phase': 'night', 'subphase': new_subphase, 'message': message}
+        else:
+            return {'success': True, 'phase': 'night', 'subphase': None, 'message': '夜晚阶段已结束，等待结算'}
     
     elif phase_manager.is_day_phase():
-        phase_manager.advance_to_vote()
+        rally_message = engine.build_vote_rally_summary()
+        engine.add_event(
+            'vote_rally',
+            day=phase_manager.day_count,
+            message=rally_message,
+        )
+        await broadcast_game_state(game_id, 'system', {
+            'message': rally_message,
+            'event_kind': 'vote_rally',
+            'day_count': phase_manager.day_count,
+        })
+        phase_manager.advance_to_speech()
         
         await broadcast_game_state(game_id, 'phase_change', {
-            'phase': 'vote',
-            'day_count': phase_manager.day_count
+            'phase': 'speech',
+            'day_count': phase_manager.day_count,
+            'message': '白天发言完成，进入轮流发言阶段'
         })
-        
+
+        return {'success': True, 'phase': 'speech', 'message': '进入轮流发言阶段'}
+
+    elif phase_manager.current_phase == GamePhase.SPEECH:
+        participants = engine.select_discussion_participants()
+        if not participants:
+            phase_manager.advance_to_vote()
+            await broadcast_game_state(game_id, 'phase_change', {
+                'phase': 'vote',
+                'day_count': phase_manager.day_count,
+                'message': '轮流发言完成，无需自由讨论，进入投票阶段'
+            })
+            engine.state.discussion_order = []
+            engine.state.discussion_summary_speaker = None
+            return {'success': True, 'phase': 'vote', 'discussion_participants': [], 'message': '跳过自由讨论，进入投票阶段'}
+
+        discussion_message = engine.build_vote_rally_summary()
+        engine.add_event(
+            'discussion_opening',
+            day=phase_manager.day_count,
+            message=discussion_message,
+            participants=participants,
+            summary_speaker=getattr(engine.state, 'discussion_summary_speaker', None),
+        )
+        await broadcast_game_state(game_id, 'system', {
+            'message': discussion_message,
+            'event_kind': 'discussion_opening',
+            'day_count': phase_manager.day_count,
+            'participants': participants,
+            'summary_speaker': getattr(engine.state, 'discussion_summary_speaker', None),
+        })
+        phase_manager.advance_to_discussion()
+        await broadcast_game_state(game_id, 'phase_change', {
+            'phase': 'discussion',
+            'day_count': phase_manager.day_count,
+            'message': '轮流发言完成，进入自由讨论阶段'
+        })
+        return {'success': True, 'phase': 'discussion', 'discussion_participants': participants, 'message': '进入自由讨论阶段'}
+
+    elif phase_manager.is_discussion_phase():
+        phase_manager.advance_to_vote()
+        await broadcast_game_state(game_id, 'phase_change', {
+            'phase': 'vote',
+            'day_count': phase_manager.day_count,
+            'message': '自由讨论完成，进入投票阶段'
+        })
         return {'success': True, 'phase': 'vote', 'message': '进入投票阶段'}
     
     elif phase_manager.is_vote_phase():
         eliminated = engine.process_vote()
         if eliminated:
-            phase_manager.advance_to_judgement()
+            next_phase = 'hunter_shoot' if phase_manager.is_hunter_shoot_phase() else 'judgement'
+            if next_phase == 'judgement':
+                phase_manager.advance_to_judgement()
             
             await broadcast_game_state(game_id, 'vote_end', {
                 'eliminated': eliminated,
-                'phase': 'judgement'
+                'phase': next_phase,
+                'vote_result': getattr(engine.state, 'last_vote_result', {}),
+                'message': f'投票结束，{eliminated} 被淘汰' + ('，猎人进入开枪阶段' if next_phase == 'hunter_shoot' else '，进入裁决阶段')
             })
             
             return {
                 'success': True,
-                'phase': 'judgement',
+                'phase': next_phase,
                 'eliminated': eliminated,
+                'vote_result': getattr(engine.state, 'last_vote_result', {}),
                 'message': f'投票结束，{eliminated} 被淘汰'
             }
         else:
+            # 检查是否达到最大重试次数（平票两次后强制进入下一夜）
+            if getattr(engine.state, 'vote_max_retries_reached', False):
+                engine.state.vote_max_retries_reached = False
+                engine.state.votes = {}
+                phase_manager.advance_to_next_night()
+
+                await broadcast_game_state(game_id, 'vote_end', {
+                    'phase': 'night',
+                    'message': '投票平局达到上限，无人被淘汰，进入夜晚'
+                })
+
+                return {
+                    'success': True,
+                    'phase': 'night',
+                    'day': phase_manager.day_count,
+                    'message': '投票平局，无人被淘汰，进入下一夜'
+                }
+
             engine.clear_votes()
-            return {'success': True, 'phase': 'vote', 'message': '投票平局，请重新投票'}
+            engine.state.last_vote_result = dict(getattr(engine.state, 'last_vote_result', {}))
+            result_type = getattr(engine.state, 'last_vote_result', {}).get('result_type')
+            message = '全部弃票或无有效票，请重新投票' if result_type == 'no_valid_votes' else '投票平局，请重新投票'
+            return {'success': True, 'phase': 'vote', 'vote_result': getattr(engine.state, 'last_vote_result', {}), 'message': message}
+    
+    elif phase_manager.current_phase == GamePhase.HUNTER_SHOOT:
+        shooter_id = getattr(engine.state, 'pending_hunter_shooter', None)
+        if shooter_id:
+            return {
+                'success': True,
+                'phase': 'hunter_shoot',
+                'hunter': shooter_id,
+                'legal_targets': engine.get_hunter_legal_targets(shooter_id),
+                'message': '等待猎人选择开枪目标或弃枪'
+            }
+        phase_manager.advance_to_judgement()
+        return {'success': True, 'phase': 'judgement', 'message': '猎人开枪流程结束，进入裁决阶段'}
     
     elif phase_manager.current_phase == GamePhase.JUDGEMENT:
         end_result = engine.check_game_end_detailed()
@@ -432,7 +1457,8 @@ async def advance_phase(game_id: str) -> Dict[str, Any]:
             
             await broadcast_game_state(game_id, 'phase_change', {
                 'phase': 'night',
-                'day_count': phase_manager.day_count
+                'day_count': phase_manager.day_count,
+                'message': '裁决完成，进入下一个夜晚'
             })
             
             return {'success': True, 'phase': 'night', 'day_count': phase_manager.day_count, 'message': '进入下一个夜晚'}
@@ -444,109 +1470,156 @@ async def advance_phase(game_id: str) -> Dict[str, Any]:
 async def ai_action(game_id: str, player_id: str) -> Dict[str, Any]:
     if game_id not in active_games:
         return {'error': '游戏不存在'}
-    
-    if game_id not in agents:
-        return {'error': 'Agent 未初始化'}
-    
-    if player_id not in agents[game_id]:
-        return {'error': 'Agent 不存在'}
-    
+
     engine = active_games[game_id]
-    agent = agents[game_id][player_id]
-    
+
     if not engine.state.players[player_id].alive:
         return {'error': '玩家已出局'}
-    
-    partial_info = engine.get_partial_info(player_id)
-    partial_info['game_id'] = game_id
-    partial_info['day_count'] = engine.phase_manager.day_count
-    partial_info['night_kill_target'] = engine.state.night_kill_target
-    
-    agent.observe(partial_info)
-    
-    decision = agent.decide(partial_info)
-    action = decision.get('action')
-    target = decision.get('target')
-    
-    engine.add_event('night_action', player_id=player_id, action=action, target=target)
-    
-    if action == 'pass':
-        return {'success': True, 'player_id': player_id, 'action': 'pass', 'reasoning_summary': decision.get('reasoning_summary', '')}
-    
-    if action in ['kill', 'check', 'heal', 'poison', 'guard']:
-        result = await perform_night_action(game_id, player_id, action, target)
-        if result.get('success'):
-            agent.update_confidence(True)
-        return result
-    
-    return {'success': True, 'player_id': player_id, 'action': action, 'target': target}
+
+    if not _is_night_actor_allowed(engine, player_id):
+        return {'error': '当前夜晚子阶段不允许该角色行动'}
+
+    try:
+        action = await engine.request_player_action(player_id, "night")
+        success = engine.apply_action(action)
+
+        await broadcast_game_state(game_id, 'night_action', {
+            'player': player_id,
+            'action': action.action_type.value if action.action_type else 'pass',
+            'target': action.target,
+            'result': action.reason_summary,
+        })
+
+        return {
+            'success': success,
+            'player_id': player_id,
+            'action': action.action_type.value if action.action_type else 'pass',
+            'target': action.target,
+            'reasoning_summary': action.reason_summary,
+            'is_fallback': getattr(action, 'is_fallback', False),
+        }
+    except Exception as e:
+        return {'error': f'Action failed: {str(e)}'}
 
 
 @app.post("/api/games/{game_id}/ai/speak")
 async def ai_speak(game_id: str, player_id: str) -> Dict[str, Any]:
     if game_id not in active_games:
         return {'error': '游戏不存在'}
-    
-    if game_id not in agents:
-        return {'error': 'Agent 未初始化'}
-    
-    if player_id not in agents[game_id]:
-        return {'error': 'Agent 不存在'}
-    
+
     engine = active_games[game_id]
-    agent = agents[game_id][player_id]
-    
-    partial_info = engine.get_partial_info(player_id)
-    agent.observe(partial_info)
-    
-    speech = agent.speak()
-    
-    engine.add_event('speech', player_id=player_id, content=speech)
-    
-    if game_id in message_buses:
-        message_buses[game_id].broadcast_public_speech(game_id, player_id, speech)
-    
-    logs[game_id].log_public_speech(game_id, player_id, speech)
-    
-    await broadcast_game_state(game_id, 'speech', {
-        'player_id': player_id,
-        'content': speech,
-        'day': engine.phase_manager.day_count
-    })
-    
-    return {'success': True, 'player_id': player_id, 'speech': speech}
+
+    try:
+        phase = "discussion" if engine.phase_manager.is_discussion_phase() else "speech"
+        selected_discussion = None
+        if phase == "discussion":
+            discussion_order = getattr(engine.state, "discussion_order", []) or []
+            selected_discussion = next((item for item in discussion_order if item.get("player_id") == player_id), None)
+            if not selected_discussion:
+                return {'success': False, 'player_id': player_id, 'phase': phase, 'message': '该玩家本轮无需自由讨论'}
+
+        action = await engine.request_player_action(player_id, phase)
+        if selected_discussion:
+            action.discussion_type = selected_discussion.get("discussion_type")
+            action.target = selected_discussion.get("target")
+        success = engine.apply_action(action)
+
+        speech = action.public_message or ""
+
+        if game_id in message_buses:
+            message_buses[game_id].broadcast_public_speech(game_id, player_id, speech)
+
+        if phase == "speech":
+            logs[game_id].log_public_speech(game_id, player_id, speech)
+
+        await broadcast_game_state(game_id, phase, {
+            'player_id': player_id,
+            'content': speech,
+            'day': engine.phase_manager.day_count,
+            'discussion_type': getattr(action, 'discussion_type', None),
+        })
+
+        return {
+            'success': success,
+            'player_id': player_id,
+            'speech': speech,
+            'phase': phase,
+            'is_fallback': getattr(action, 'is_fallback', False),
+        }
+    except Exception as e:
+        return {'error': f'Speech failed: {str(e)}'}
 
 
 @app.post("/api/games/{game_id}/ai/vote")
 async def ai_vote(game_id: str, player_id: str) -> Dict[str, Any]:
     if game_id not in active_games:
         return {'error': '游戏不存在'}
-    
-    if game_id not in agents:
-        return {'error': 'Agent 未初始化'}
-    
-    if player_id not in agents[game_id]:
-        return {'error': 'Agent 不存在'}
-    
+
     engine = active_games[game_id]
-    agent = agents[game_id][player_id]
-    
+
     if not engine.state.players[player_id].alive:
         return {'error': '玩家已出局'}
-    
-    partial_info = engine.get_partial_info(player_id)
-    agent.observe(partial_info)
-    
-    candidates = [pid for pid in engine.get_alive_player_ids() if pid != player_id]
-    target = agent.vote(candidates)
-    
-    engine.add_event('vote', voter_id=player_id, target_id=target)
-    
-    if target:
-        result = await cast_vote(game_id, player_id, target)
-        return result
-    
-    return {'success': False, 'message': '未选择投票目标'}
+
+    try:
+        action = await engine.request_player_action(player_id, "vote")
+        success = engine.apply_action(action)
+        is_abstain = action.action_type == ActionType.PASS or engine.is_abstain_target(action.target)
+
+        await broadcast_game_state(game_id, 'vote', {
+            'voter': player_id,
+            'target': None if is_abstain else action.target,
+            'is_abstain': is_abstain,
+            'vote_results': engine.get_vote_results() if hasattr(engine, 'get_vote_results') else {},
+            'abstain_count': engine.get_abstain_count() if hasattr(engine, 'get_abstain_count') else 0,
+        })
+        await broadcast_game_state(game_id, 'state_update', {})
+
+        return {
+            'success': success,
+            'player_id': player_id,
+            'action': action.action_type.value if action.action_type else 'vote',
+            'target': action.target,
+            'is_abstain': is_abstain,
+        }
+    except Exception as e:
+        return {'error': f'Vote failed: {str(e)}'}
+
+
+@app.post("/api/games/{game_id}/ai/hunter-shoot")
+async def ai_hunter_shoot(game_id: str, player_id: Optional[str] = None) -> Dict[str, Any]:
+    if game_id not in active_games:
+        return {'error': '游戏不存在'}
+
+    engine = active_games[game_id]
+    shooter_id = player_id or getattr(engine.state, 'pending_hunter_shooter', None)
+    if not shooter_id:
+        return {'error': '当前没有待处理的猎人开枪'}
+    if not engine.phase_manager.is_hunter_shoot_phase():
+        return {'error': '当前不是猎人开枪阶段'}
+
+    try:
+        action = await engine.request_player_action(shooter_id, "hunter_shoot")
+        success = engine.apply_action(action)
+        is_pass = action.action_type == ActionType.PASS or engine.is_abstain_target(action.target)
+
+        await broadcast_game_state(game_id, 'hunter_shoot', {
+            'shooter': shooter_id,
+            'target': None if is_pass else action.target,
+            'is_pass': is_pass,
+            'phase': engine.phase_manager.current_phase.value,
+        })
+        await broadcast_game_state(game_id, 'state_update', {})
+
+        return {
+            'success': success,
+            'player_id': shooter_id,
+            'action': action.action_type.value if action.action_type else 'pass',
+            'target': action.target,
+            'is_pass': is_pass,
+            'phase': engine.phase_manager.current_phase.value,
+        }
+    except Exception as e:
+        return {'error': f'Hunter shoot failed: {str(e)}'}
 
 
 @app.post("/api/games/{game_id}/ai/auto-night")
@@ -556,39 +1629,96 @@ async def ai_auto_night(game_id: str) -> Dict[str, Any]:
     
     engine = active_games[game_id]
     game_logger = logs[game_id]
+    subphase = engine.phase_manager.night_subphase
+    if not engine.phase_manager.is_night_phase() or not subphase:
+        return {'error': '当前不是夜晚行动子阶段'}
+
+    actor_ids = _night_subphase_actor_ids(engine)
     
     wolves = [pid for pid, player in engine.state.players.items() 
               if player.role == Role.WEREWOLF and player.alive]
     
-    if wolves and len(wolves) > 0:
-        discussions = [
-            '今晚先刀预言家，他对我们威胁最大',
-            '先刀民吧，民比较多，减少好人票数',
-            '我觉得P3有问题，今晚先刀P3',
-            '我们统一一下，今晚刀P5'
+    if subphase == NightPhase.WEREWOLF_ACTION and wolves:
+        alive_targets = [
+            pid for pid, player in engine.state.players.items()
+            if player.alive and player.role != Role.WEREWOLF
         ]
-        
+        focus_events = [
+            event for event in engine.state.history[-20:]
+            if event.get('type') in ('public_speech', 'discussion', 'vote')
+        ]
+        opening = {
+            'event_type': 'wolf_discussion',
+            'data': {
+                'players': wolves,
+                'discussion': f"狼队开始夜聊：候选刀口 {', '.join(pid.replace('player_', 'P') for pid in alive_targets[:6])}，结合白天发言与票型形成共识。",
+                'stage': 'opening',
+                'candidate_targets': alive_targets,
+            },
+            'timestamp': datetime.now().timestamp()
+        }
+        game_logger._log(game_id, opening)
+        await broadcast_game_state(game_id, 'wolf_discussion', opening['data'])
+
+        player_opinions = []
+        for idx, pid in enumerate(wolves):
+            if not alive_targets:
+                continue
+            target = alive_targets[(engine.phase_manager.day_count + idx + len(focus_events)) % len(alive_targets)]
+            reason = "白天发言或票型中存在带队/神职威胁" if focus_events else "首夜信息有限，优先避开狼队友并分散风险"
+            risk = "可能被守卫保护" if idx % 2 == 0 else "可能引出女巫救药"
+            opinion = f"我提议刀{target.replace('player_', 'P')}，理由：{reason}；风险：{risk}。"
+            player_opinions.append({
+                'player_id': pid,
+                'opinion': opinion,
+                'proposal': {'target': target, 'reason': reason, 'risk': risk},
+            })
+            game_logger._log(game_id, {
+                'event_type': 'wolf_discussion_message',
+                'data': {
+                    'player_id': pid,
+                    'opinion': opinion,
+                    'proposal': player_opinions[-1]['proposal'],
+                    'day_count': engine.phase_manager.day_count
+                },
+                'timestamp': datetime.now().timestamp()
+            })
+            await broadcast_game_state(game_id, 'system', {
+                'event_kind': 'wolf_discussion_message',
+                'player_id': pid,
+                'opinion': opinion,
+                'day_count': engine.phase_manager.day_count
+            })
+
+        summary_text = '；'.join(
+            f"{pid.replace('player_', 'P')}：{item['opinion']}"
+            for pid, item in zip(wolves, player_opinions)
+        )
         discussion_event = {
             'event_type': 'wolf_discussion',
             'data': {
                 'players': wolves,
-                'discussion': discussions[int(engine.phase_manager.day_count) % len(discussions)]
+                'discussion': summary_text,
+                'stage': 'summary'
             },
             'timestamp': datetime.now().timestamp()
         }
         
-        game_logger.game_logs[game_id].append(discussion_event)
+        game_logger._log(game_id, discussion_event)
         await broadcast_game_state(game_id, 'wolf_discussion', discussion_event['data'])
     
-    night_order = ['werewolf', 'seer', 'witch', 'guard']
+    results = []
+    for pid in actor_ids:
+        result = await ai_action(game_id, pid)
+        results.append(result)
     
-    for role_name in night_order:
-        role = Role[role_name.upper()]
-        for pid, player in engine.state.players.items():
-            if player.role == role and player.alive:
-                await ai_action(game_id, pid)
-    
-    return {'success': True, 'message': '所有夜晚行动完成'}
+    return {
+        'success': True,
+        'subphase': subphase.value,
+        'acted_players': actor_ids,
+        'results': results,
+        'message': f'{subphase.value} 行动完成'
+    }
 
 
 @app.post("/api/games/{game_id}/ai/auto-day")
@@ -597,11 +1727,19 @@ async def ai_auto_day(game_id: str) -> Dict[str, Any]:
         return {'error': '游戏不存在'}
     
     engine = active_games[game_id]
+
+    actor_ids = engine.get_alive_player_ids()
+    if engine.phase_manager.is_discussion_phase():
+        actor_ids = [
+            item.get("player_id")
+            for item in (getattr(engine.state, "discussion_order", []) or [])
+            if item.get("player_id") in engine.get_alive_player_ids()
+        ]
+
+        for pid in actor_ids:
+            await ai_speak(game_id, pid)
     
-    for pid in engine.get_alive_player_ids():
-        await ai_speak(game_id, pid)
-    
-    return {'success': True, 'message': '所有白天发言完成'}
+    return {'success': True, 'acted_players': actor_ids, 'message': '白天发言完成'}
 
 
 @app.post("/api/games/{game_id}/ai/auto-vote")
@@ -700,6 +1838,214 @@ async def websocket_endpoint(websocket: WebSocket, game_id: str):
                 websocket_connections[game_id].remove(conn)
 
 
+def _normalize_event(raw: Dict[str, Any], game_id: str, index: int) -> Dict[str, Any]:
+    """将原始日志条目标准化为契约 GameEvent 格式"""
+# 内部事件类型 -> 契约 event type 枚举映射
+_INTERNAL_TO_CONTRACT_TYPE = {
+    'game_start': 'game_created',
+    'game_created': 'game_created',
+    'phase_change': 'phase_changed',
+    'phase_start': 'phase_changed',
+    'phase_changed': 'phase_changed',
+    'phase_resolution': 'system',
+    'public_speech': 'speech',
+    'speech': 'speech',
+    'discussion': 'discussion',
+    'vote': 'vote',
+    'vote_result': 'vote_result',
+    'night_action': 'night_action',
+    'hunter_shoot': 'hunter_shoot',
+    'player_eliminated': 'death',
+    'death_event': 'death',
+    'death': 'death',
+    'memory_write': 'memory_write',
+    'fallback': 'fallback',
+    'game_end': 'system',
+    'game_over': 'system',
+    'vote_end': 'system',
+    'night_end': 'system',
+    'night_kill_resolution': 'night_action',
+    'wolf_discussion': 'system',
+    'wolf_discussion_message': 'system',
+    'role_assignment': 'role_assignment',
+}
+
+# 内部 actor 字段名映射（按优先级）
+_ACTOR_KEY_CANDIDATES = [
+    'player_id', 'actor_id', 'speaker_id', 'voter_id',
+    'actor', 'shooter_id', 'hunter', 'from_player'
+]
+
+
+def _normalize_event(raw: Dict[str, Any], game_id: str, index: int) -> Dict[str, Any]:
+    """将原始日志条目标准化为契约 GameEvent 格式"""
+    raw_type = raw.get('type', raw.get('event_type', 'system'))
+
+    # 映射到契约 type 枚举，未知类型归为 system
+    contract_type = _INTERNAL_TO_CONTRACT_TYPE.get(raw_type, 'system')
+
+    # 推导 visibility：优先使用已有值，否则基于 type 推导
+    visibility = raw.get('visibility')
+    if not visibility:
+        if contract_type in ('speech', 'vote', 'game_created', 'phase_changed', 'death', 'system'):
+            visibility = 'public'
+        elif contract_type == 'night_action':
+            visibility = 'debug'
+        elif contract_type in ('fallback', 'memory_write', 'role_assignment'):
+            visibility = 'debug'
+        else:
+            visibility = 'public'
+
+    # 推导 actor_id：按优先级查找已知 key
+    actor_id = None
+    for key in _ACTOR_KEY_CANDIDATES:
+        if key in raw and raw[key] is not None:
+            actor_id = raw[key]
+            break
+
+    # 构建 payload：保留 raw.payload + 非标准字段
+    standard_keys = {
+        'type', 'event_type', 'game_id', 'turn', 'day', 'phase',
+        'actor_id', 'visibility', 'created_at',
+        'timestamp', 'event_id', 'round_number',
+        'player_id', 'speaker_id', 'voter_id', 'actor', 'shooter_id', 'hunter',
+        'from_player',
+    }
+    extra = {k: v for k, v in raw.items() if k not in standard_keys}
+    raw_payload = raw.get('payload', {})
+    payload = {**raw_payload, **extra} if isinstance(raw_payload, dict) else extra
+
+    # 标准化 created_at 为 ISO string
+    created_at = raw.get('timestamp', raw.get('created_at', ''))
+    if isinstance(created_at, (int, float)):
+        from datetime import datetime as dt
+        created_at = dt.fromtimestamp(created_at).isoformat()
+
+    return {
+        'event_id': f"{game_id}_event_{index}",
+        'game_id': game_id,
+        'turn': raw.get('round_number', raw.get('turn', 0)),
+        'day': raw.get('day', raw.get('day_count', 1)),
+        'phase': raw.get('phase', 'unknown'),
+        'type': contract_type,
+        'actor_id': actor_id,
+        'visibility': visibility,
+        'payload': payload if payload else {},
+        'created_at': str(created_at) if created_at else ''
+    }
+
+
+@app.get("/api/games/{game_id}/events")
+async def get_game_events(
+    game_id: str,
+    visibility: Optional[str] = Query(None, description="过滤可见性：public/private/debug"),
+    limit: int = Query(50, description="返回条数限制")
+) -> Dict[str, Any]:
+    """获取游戏事件流，返回契约 GameEvent 格式"""
+    if game_id not in active_games:
+        return {'error': '游戏不存在'}
+
+    if game_id not in logs:
+        return {'events': [], 'game_id': game_id}
+
+    raw_events = logs[game_id].get_game_logs(game_id) or []
+    engine = active_games[game_id]
+
+    # 同时合并 engine.state.history（部分交互事件仅记录在此）
+    engine_events = engine.state.history or []
+    merged = list(raw_events)
+    if engine_events:
+        existing_ids = set()
+        for e in raw_events:
+            eid = e.get('event_id') or f"{e.get('event_type', '')}_{e.get('timestamp', '')}"
+            existing_ids.add(eid)
+        for e in engine_events:
+            eid = e.get('event_id') or (
+                f"{e.get('type', e.get('event_type', ''))}_"
+                f"{e.get('round_number', '')}_"
+                f"{e.get('phase', '')}_"
+                f"{e.get('player_id', e.get('voter_id', e.get('speaker_id', '')))}"
+            )
+            if eid not in existing_ids:
+                merged.append(e)
+                existing_ids.add(eid)
+    merged.sort(key=lambda x: x.get('timestamp', ''), reverse=False)
+
+    normalized = []
+    for i, raw in enumerate(merged):
+        event = _normalize_event(raw, game_id, i)
+        # 补充 engine 的 phase 信息（raw event 可能没有）
+        if event['phase'] == 'unknown':
+            event['phase'] = engine.phase_manager.current_phase.value
+        normalized.append(event)
+
+    if visibility:
+        normalized = [e for e in normalized if e.get('visibility') == visibility]
+
+    normalized = normalized[-limit:]
+
+    return {
+        'game_id': game_id,
+        'events': normalized
+    }
+
+
+@app.get("/api/games/{game_id}/debug")
+async def get_game_debug(game_id: str) -> Dict[str, Any]:
+    """获取游戏调试信息"""
+    if game_id not in active_games:
+        return {'error': '游戏不存在'}
+
+    engine = active_games[game_id]
+    game_logs = logs.get(game_id)
+    game_agents = agents.get(game_id, {})
+
+    fallback_count = 0
+    memory_write_count = 0
+    agent_action_count = 0
+    warnings = []
+
+    if game_logs:
+        raw_logs = game_logs.get_game_logs(game_id) or []
+        for event in raw_logs:
+            event_type = event.get('type', event.get('event_type', ''))
+            if event_type == 'fallback':
+                fallback_count += 1
+            elif event_type == 'memory_write':
+                memory_write_count += 1
+            elif event_type in ('night_action', 'vote', 'speech'):
+                agent_action_count += 1
+
+    last_agent_action = None
+    if engine.state.history:
+        for event in reversed(engine.state.history):
+            event_type = event.get('type', event.get('event_type', ''))
+            if event_type in ('night_action', 'vote', 'speech'):
+                last_agent_action = event
+                break
+
+    return {
+        'game_id': game_id,
+        'fallback_count': fallback_count,
+        'memory_write_count': memory_write_count,
+        'agent_action_count': agent_action_count,
+        'warnings': warnings,
+        'last_agent_action': last_agent_action
+    }
+
+
+@app.get("/api/games/{game_id}/summary")
+async def get_game_summary(game_id: str) -> Dict[str, Any]:
+    """获取观众友好的局后战报，不依赖 LLM。"""
+    if game_id not in active_games:
+        return {'error': '游戏不存在'}
+
+    return {
+        'game_id': game_id,
+        'summary': _build_game_summary(game_id, active_games[game_id])
+    }
+
+
 @app.get("/api/games/{game_id}/logs")
 async def get_game_logs(game_id: str) -> Dict[str, Any]:
     if game_id not in logs:
@@ -772,9 +2118,119 @@ async def list_games() -> Dict[str, Any]:
     return {'games': game_list}
 
 
+@app.post("/api/games/{game_id}/review")
+async def generate_game_review(game_id: str) -> Dict[str, Any]:
+    """生成单局复盘报告"""
+    if game_id not in active_games and game_id not in logs:
+        return {'error': '游戏不存在'}
+
+    engine = active_games.get(game_id)
+    game_logs = logs.get(game_id)
+
+    raw_logs = game_logs.get_game_logs(game_id) if game_logs else []
+    role_assignments = {}
+    if engine:
+        for pid, player in engine.state.players.items():
+            role_assignments[pid] = player.role.value
+
+    # 统计
+    fallback_count = sum(1 for e in raw_logs if e.get('event_type') == 'fallback')
+    speech_count = sum(1 for e in raw_logs if e.get('event_type') in ('speech', 'public_speech'))
+    vote_count = sum(1 for e in raw_logs if e.get('event_type') == 'vote')
+    action_count = sum(1 for e in raw_logs if e.get('event_type') in ('night_action', 'vote', 'speech'))
+
+    # 转折点
+    turning_points = []
+    for e in raw_logs:
+        et = e.get('event_type', '')
+        if et == 'vote_end':
+            eliminated = e.get('data', {}).get('eliminated', '')
+            if eliminated:
+                turning_points.append({'type': 'vote_elimination', 'description': f'投票淘汰 {eliminated}', 'event': e})
+        elif et == 'night_end':
+            eliminated = e.get('data', {}).get('eliminated', [])
+            if eliminated:
+                eliminated_str = ', '.join(eliminated) if isinstance(eliminated, list) else str(eliminated)
+                turning_points.append({'type': 'night_elimination', 'description': f'夜晚淘汰 {eliminated_str}', 'event': e})
+
+    # 改进建议
+    suggestions = []
+    if fallback_count > 0:
+        suggestions.append(f'减少 fallback 行动（当前: {fallback_count}）')
+    suggestions.append('增强玩家发言时的角色代入感')
+    suggestions.append('基于游戏状态改进战略决策')
+
+    winner = engine.check_game_end() if engine else None
+    winner_str = winner.value if winner else 'unknown'
+
+    review = {
+        'game_id': game_id,
+        'generated_at': datetime.now().isoformat(),
+        'game_summary': {
+            'winner': winner_str,
+            'total_players': len(role_assignments),
+            'total_days': engine.phase_manager.day_count if engine else 0,
+            'total_actions': action_count,
+            'fallback_count': fallback_count,
+        },
+        'key_events': [e for e in raw_logs if e.get('event_type') in (
+            'game_start', 'game_end', 'night_end', 'vote_end', 'wolf_discussion'
+        )],
+        'turning_points': turning_points,
+        'improvement_suggestions': suggestions,
+        'role_assignments': role_assignments,
+    }
+
+    # 保存到文件
+    reviewer = GameReviewer(logs_dir="logs", reports_dir="reports")
+    review_for_save = {**review, 'player_analysis': {}, 'vote_summary': [], 'team_performance': {}}
+    reviewer.save_review(review_for_save)
+    reviewer.save_markdown_report(review_for_save)
+
+    return {
+        'game_id': game_id,
+        'winner': winner_str,
+        'turning_points': len(turning_points),
+        'suggestions': len(suggestions),
+        'report_paths': {
+            'json': f'reports/review_{game_id}.json',
+            'markdown': f'reports/review_{game_id}.md'
+        }
+    }
+
+
+@app.get("/api/games/{game_id}/review")
+async def get_game_review(game_id: str) -> Dict[str, Any]:
+    """获取已有的复盘报告"""
+    reviewer = GameReviewer(logs_dir="logs", reports_dir="reports")
+
+    json_path = os.path.join("reports", f'review_{game_id}.json')
+    md_path = os.path.join("reports", f'review_{game_id}.md')
+
+    json_data = reviewer._load_json(json_path)
+
+    if json_data:
+        return {
+            'game_id': game_id,
+            'review': json_data,
+            'report_paths': {
+                'json': json_path,
+                'markdown': md_path
+            }
+        }
+
+    return {'game_id': game_id, 'review': None, 'message': '报告未生成，请先 POST 该端点生成'}
+
+
 @app.get("/api/health")
-async def health_check() -> Dict[str, str]:
-    return {'status': 'healthy', 'timestamp': datetime.now().isoformat()}
+async def health_check() -> Dict[str, Any]:
+    return {
+        'status': 'healthy',
+        'timestamp': datetime.now().isoformat(),
+        'llm_api_key_configured': bool(getattr(llm_client, 'api_key', None)),
+        'llm_model': getattr(llm_client, 'model', None),
+        'llm_base_url': getattr(llm_client, 'base_url', None),
+    }
 
 
 if __name__ == "__main__":

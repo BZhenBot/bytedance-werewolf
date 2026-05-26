@@ -1,20 +1,4 @@
-const roleIcons = {
-  werewolf: '🐺',
-  seer: '🔮',
-  witch: '🧙',
-  hunter: '🏹',
-  guard: '🛡️',
-  villager: '👤'
-};
-
-const roleNames = {
-  werewolf: '狼人',
-  seer: '预言家',
-  witch: '女巫',
-  hunter: '猎人',
-  guard: '守卫',
-  villager: '平民'
-};
+import { formatTime, getRoleLabel, getRoleIcon } from '../utils/constants';
 
 const actionNames = {
   kill: '刀杀',
@@ -24,13 +8,6 @@ const actionNames = {
   guard: '守护',
   speech: '发言',
   vote: '投票'
-};
-
-const formatTime = (timestamp) => {
-  if (!timestamp || isNaN(timestamp)) return '--:--:--';
-  const date = new Date(timestamp * 1000);
-  if (isNaN(date.getTime())) return '--:--:--';
-  return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}:${date.getSeconds().toString().padStart(2, '0')}`;
 };
 
 export const AgentReasoningPanel = ({ gameState, viewMode }) => {
@@ -89,7 +66,7 @@ export const AgentReasoningPanel = ({ gameState, viewMode }) => {
                 <div className="flex items-start gap-3">
                   <div className="flex-shrink-0">
                     <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-indigo-600 to-purple-600 flex items-center justify-center text-xl">
-                      {roleIcons[player.role]}
+                      {getRoleIcon(player.role)}
                     </div>
                   </div>
                   
@@ -99,7 +76,7 @@ export const AgentReasoningPanel = ({ gameState, viewMode }) => {
                       <span className={`text-xs px-1.5 py-0.5 rounded ${
                         player.role === 'werewolf' ? 'bg-red-600/50 text-red-300' : 'bg-blue-600/50 text-blue-300'
                       }`}>
-                        {roleNames[player.role]}
+                        {getRoleLabel(player.role)}
                       </span>
                       {action && (
                         <span className="text-xs text-gray-400 bg-gray-600/50 px-1.5 py-0.5 rounded">

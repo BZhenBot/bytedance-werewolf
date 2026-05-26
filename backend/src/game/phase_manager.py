@@ -1,11 +1,12 @@
 from enum import Enum
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
 
 class GamePhase(Enum):
     NIGHT = "night"
     DAY = "day"
     SPEECH = "speech"  # 新增发言阶段
+    DISCUSSION = "discussion"  # 自由讨论阶段
     VOTE = "vote"
     JUDGEMENT = "judgement"
     GAME_OVER = "game_over"
@@ -73,9 +74,27 @@ class PhaseManager:
     def advance_to_vote(self) -> None:
         self.current_phase = GamePhase.VOTE
         self.notify_listeners()
+
+    def advance_to_speech(self) -> None:
+        self.current_phase = GamePhase.SPEECH
+        self.notify_listeners()
+
+    def advance_to_discussion(self) -> None:
+        self.current_phase = GamePhase.DISCUSSION
+        self.notify_listeners()
+
+    def advance_to_day(self) -> None:
+        self.current_phase = GamePhase.DAY
+        self.night_subphase = None
+        self.notify_listeners()
     
     def advance_to_judgement(self) -> None:
         self.current_phase = GamePhase.JUDGEMENT
+        self.notify_listeners()
+
+    def advance_to_hunter_shoot(self) -> None:
+        self.current_phase = GamePhase.HUNTER_SHOOT
+        self.night_subphase = None
         self.notify_listeners()
     
     def advance_to_next_night(self) -> None:
@@ -100,9 +119,15 @@ class PhaseManager:
     
     def is_day_phase(self) -> bool:
         return self.current_phase == GamePhase.DAY
+
+    def is_discussion_phase(self) -> bool:
+        return self.current_phase == GamePhase.DISCUSSION
     
     def is_vote_phase(self) -> bool:
         return self.current_phase == GamePhase.VOTE
+
+    def is_hunter_shoot_phase(self) -> bool:
+        return self.current_phase == GamePhase.HUNTER_SHOOT
     
     def is_game_over(self) -> bool:
         return self.current_phase == GamePhase.GAME_OVER
@@ -112,10 +137,16 @@ class PhaseManager:
             return f"夜晚 - {self.night_subphase.value if self.night_subphase else '结束'}"
         elif self.current_phase == GamePhase.DAY:
             return f"第{self.day_count}天 - 讨论阶段"
+        elif self.current_phase == GamePhase.SPEECH:
+            return f"第{self.day_count}天 - 轮流发言阶段"
+        elif self.current_phase == GamePhase.DISCUSSION:
+            return f"第{self.day_count}天 - 自由讨论阶段"
         elif self.current_phase == GamePhase.VOTE:
             return f"第{self.day_count}天 - 投票阶段"
         elif self.current_phase == GamePhase.JUDGEMENT:
             return f"第{self.day_count}天 - 裁决阶段"
+        elif self.current_phase == GamePhase.HUNTER_SHOOT:
+            return f"第{self.day_count}天 - 猎人开枪阶段"
         elif self.current_phase == GamePhase.GAME_OVER:
             return "游戏结束"
         return "未知阶段"

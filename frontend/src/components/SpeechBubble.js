@@ -1,31 +1,18 @@
-const roleColors = {
-  werewolf: { label: '狼人', color: '#ff0000' },
-  seer: { label: '预言家', color: '#9b59b6' },
-  witch: { label: '女巫', color: '#ba55d3' },
-  hunter: { label: '猎人', color: '#e74c3c' },
-  guard: { label: '守卫', color: '#27ae60' },
-  villager: { label: '平民', color: '#7f8c8d' }
-};
+import { formatTime, getRoleLabel, ROLES } from '../utils/constants';
 
-export const SpeechBubble = ({ 
-  playerId, 
-  player, 
-  content, 
-  timestamp, 
+export const SpeechBubble = ({
+  playerId,
+  player,
+  content,
+  timestamp,
   viewMode,
   phase,
-  isAgent = true 
+  isAgent = true
 }) => {
-  const formatTime = (ts) => {
-    if (!ts || isNaN(ts)) return '--:--:--';
-    const date = new Date(ts * 1000);
-    if (isNaN(date.getTime())) return '--:--:--';
-    return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}:${date.getSeconds().toString().padStart(2, '0')}`;
-  };
-
   const playerNum = playerId?.replace('player_', '') || '?';
   const role = player?.role;
-  const roleInfo = roleColors[role] || { label: '未知', color: '#666' };
+  const roleLabel = getRoleLabel(role);
+  const roleInfo = ROLES[role] || ROLES.villager;
   const showRole = viewMode === 'god';
 
   const phaseNames = {
@@ -50,9 +37,9 @@ export const SpeechBubble = ({
             {showRole && (
               <span 
                 className="text-xs px-2 py-0.5 rounded-full font-medium"
-                style={{ backgroundColor: `${roleInfo.color}30`, color: roleInfo.color }}
+                style={{ backgroundColor: `${roleInfo.text}30`, color: roleInfo.text }}
               >
-                {roleInfo.label}
+                {roleLabel}
               </span>
             )}
             {isAgent && (

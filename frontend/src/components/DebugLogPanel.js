@@ -1,16 +1,6 @@
 import { useState } from 'react';
 import { getSystemEvents } from './GameEventTimeline';
-
-const formatTime = (timestamp) => {
-  if (!timestamp || isNaN(timestamp)) {
-    return '--:--:--';
-  }
-  const date = new Date(timestamp * 1000);
-  if (isNaN(date.getTime())) {
-    return '--:--:--';
-  }
-  return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}:${date.getSeconds().toString().padStart(2, '0')}`;
-};
+import { formatTime } from '../utils/constants';
 
 export const DebugLogPanel = ({ events, gameState }) => {
   const [isExpanded, setIsExpanded] = useState(false);

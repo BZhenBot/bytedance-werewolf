@@ -26,6 +26,7 @@ class Player:
         self.killed_at_night = False
         self.healed = False
         self.poisoned = False
+        self.death_cause: Optional[str] = None
     
     def get_team(self) -> Team:
         if self.role == Role.WEREWOLF:

@@ -306,16 +306,47 @@ class GameReviewer:
     
     def _analyze_team_performance(self, game_log: Optional[List[Dict]], summary: Dict[str, Any]) -> Dict[str, Any]:
         winner = summary.get('winner', 'unknown')
-        
+
+        wolf_kills = 0
+        wolf_attempts = 0
+        good_votes_correct = 0
+        good_votes_total = 0
+        wolf_eliminated = 0
+        good_eliminated = 0
+
+        if game_log and isinstance(game_log, list):
+            # 统计夜晚淘汰（狼人行动结果）
+            for event in game_log:
+                event_type = event.get('event_type', '')
+                if event_type == 'night_end':
+                    eliminated = event.get('data', {}).get('eliminated', [])
+                    if isinstance(eliminated, list):
+                        wolf_kills += len(eliminated)
+                    elif eliminated:
+                        wolf_kills += 1
+                    wolf_attempts += 1
+
+                elif event_type == 'vote_end':
+                    eliminated = event.get('data', {}).get('eliminated', '')
+                    if eliminated:
+                        # Good team votes that eliminated wolves are successful
+                        if winner == 'werewolf':
+                            good_eliminated += 1
+                        else:
+                            wolf_eliminated += 1
+
+        wolf_success_rate = wolf_kills / wolf_attempts if wolf_attempts > 0 else 0.0
+        vote_accuracy = wolf_eliminated / (wolf_eliminated + good_eliminated) if (wolf_eliminated + good_eliminated) > 0 else 0.5
+
         return {
             'winner': winner,
             'werewolf_performance': {
-                'eliminated_count': 0,
-                'kill_success_rate': 0.0
+                'eliminated_count': wolf_kills,
+                'kill_success_rate': round(wolf_success_rate, 2)
             },
             'good_team_performance': {
-                'eliminated_count': 0,
-                'vote_accuracy': 0.5
+                'eliminated_count': wolf_eliminated,
+                'vote_accuracy': round(vote_accuracy, 2)
             }
         }
     

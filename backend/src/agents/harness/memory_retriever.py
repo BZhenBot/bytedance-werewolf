@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from .persistent_memory import PersistentMemoryStore, PersistentMemory
+from ...db.database import session_scope
+from ...db.repositories import AgentMemoryRepository
 
 
 def _now_iso() -> str:
@@ -47,6 +49,7 @@ class MemoryRetriever:
         phase: str,
         current_focus: list[str] = None,
         visible_agent_ids: list[str] = None,
+        game_id: str = None,
     ) -> dict:
         """检索与当前上下文相关的长期记忆
 
@@ -77,7 +80,7 @@ class MemoryRetriever:
         scored_role = self._retrieve_role_lessons(memory, role, phase, current_focus)
         result["role_lessons"] = scored_role[:self.MAX_ROLE_LESSONS]
 
-        # 检索对手风格（每个对手最多1条）
+        # 检索对手风格（每个对手最多1条）。最终是否注入由 prompt 层按阶段过滤。
         if visible_agent_ids:
             opponent_notes = self._retrieve_opponent_style(memory, visible_agent_ids)
             result["opponent_style_notes"] = opponent_notes
@@ -100,10 +103,12 @@ class MemoryRetriever:
                 excess -= 1
 
         # 标记已使用
-        for lesson_data in result["self_lessons"]:
-            self._mark_used(memory, lesson_data.get("lesson_id", ""))
+        self._record_retrieval_usage(game_id, agent_id, result)
 
         return result
+
+    def record_prompt_injection(self, game_id: str, agent_id: str, memory_context: dict) -> None:
+        self._record_retrieval_usage(game_id, agent_id, memory_context, usage_type="injected_to_prompt")
 
     # ------------------------------------------------------------------
     # score_memory — 多维评分
@@ -240,6 +245,7 @@ class MemoryRetriever:
             )
             if score >= self.MIN_SCORE:
                 scored.append({
+                    "memory_id": int(lesson.lesson_id) if str(lesson.lesson_id).isdigit() else None,
                     "lesson_id": lesson.lesson_id,
                     "content": lesson.content,
                     "confidence": lesson.confidence,
@@ -268,6 +274,7 @@ class MemoryRetriever:
             # high-priority 即使低分也保留
             if score >= self.MIN_SCORE or rl.priority == "high":
                 scored.append({
+                    "memory_id": None,
                     "role": rl.role,
                     "content": rl.content,
                     "priority": rl.priority,
@@ -306,6 +313,7 @@ class MemoryRetriever:
                     style_summary_parts.append("频繁跳身份")
 
                 notes.append({
+                    "memory_id": None,
                     "agent_id": opp_id,
                     "observed_style": entry.observed_style,
                     "notes": entry.notes[-2:],
@@ -326,3 +334,26 @@ class MemoryRetriever:
                 lesson.last_used_at = _now_iso()
                 lesson.times_used += 1
                 break
+
+    def _record_retrieval_usage(
+        self,
+        game_id: str,
+        agent_id: str,
+        memory_context: dict,
+        usage_type: str = "retrieved",
+    ) -> None:
+        try:
+            with session_scope() as db:
+                repo = AgentMemoryRepository(db)
+                for key in ("self_lessons", "role_lessons", "opponent_style_notes"):
+                    for item in memory_context.get(key, []) or []:
+                        memory_id = item.get("memory_id")
+                        repo.record_usage(
+                            game_id=game_id,
+                            agent_id=agent_id,
+                            memory_id=memory_id,
+                            usage_type=usage_type,
+                            score=item.get("score"),
+                        )
+        except Exception:
+            return

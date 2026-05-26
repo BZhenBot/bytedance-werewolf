@@ -11,6 +11,12 @@ services:
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - PYTHONUNBUFFERED=1
+      - ENV=development
+      - BACKEND_PORT=8000
+      - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_MODEL=${LLM_MODEL:-}
     volumes:
       - ./backend/logs:/app/logs
       - ./backend/experience_data:/app/experience_data
@@ -24,6 +30,9 @@ services:
     container_name: werewolf-frontend
     ports:
       - "3000:3000"
+    environment:
+      - REACT_APP_API_BASE_URL=http://localhost:8000
+      - REACT_APP_USE_MOCK=false
     depends_on:
       - backend
     restart: unless-stopped

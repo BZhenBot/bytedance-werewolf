@@ -1,0 +1,68 @@
+{
+  "game_id": "b77311df",
+  "generated_at": "2026-05-25T18:12:18.067510",
+  "game_summary": {
+    "winner": "unknown",
+    "total_players": 12,
+    "total_days": 1,
+    "total_actions": 0,
+    "fallback_count": 0
+  },
+  "key_events": [
+    {
+      "timestamp": "2026-05-25T18:12:18.062493",
+      "event_type": "game_start",
+      "game_id": "b77311df",
+      "player_ids": [
+        "player_1",
+        "player_2",
+        "player_3",
+        "player_4",
+        "player_5",
+        "player_6",
+        "player_7",
+        "player_8",
+        "player_9",
+        "player_10",
+        "player_11",
+        "player_12"
+      ],
+      "role_assignments": {
+        "player_1": "werewolf",
+        "player_2": "werewolf",
+        "player_3": "werewolf",
+        "player_4": "villager",
+        "player_5": "villager",
+        "player_6": "werewolf",
+        "player_7": "hunter",
+        "player_8": "seer",
+        "player_9": "villager",
+        "player_10": "guard",
+        "player_11": "villager",
+        "player_12": "witch"
+      }
+    }
+  ],
+  "turning_points": [],
+  "improvement_suggestions": [
+    "增强玩家发言时的角色代入感",
+    "基于游戏状态改进战略决策"
+  ],
+  "role_assignments": {
+    "player_1": "werewolf",
+    "player_2": "werewolf",
+    "player_3": "werewolf",
+    "player_4": "villager",
+    "player_5": "villager",
+    "player_6": "werewolf",
+    "player_7": "hunter",
+    "player_8": "seer",
+    "player_9": "villager",
+    "player_10": "guard",
+    "player_11": "villager",
+    "player_12": "witch"
+  },
+  "player_analysis": {},
+  "vote_summary": [],
+  "team_performance": {}
+}

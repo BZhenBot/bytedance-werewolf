@@ -1,0 +1,424 @@
+[    1432ms] [WARNING] cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation @ https://cdn.tailwindcss.com/:63
+[    1501ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:3001/static/js/bundle.js:32636
+[    1616ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:3001/favicon.ico:0
+[  189929ms] [ERROR] WebSocket connection to 'ws://localhost:3001/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/static/js/bundle.js:37554
+[  191594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  191596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  191984ms] [ERROR] WebSocket connection to 'ws://localhost:3001/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/static/js/bundle.js:37554
+[  196045ms] [ERROR] WebSocket connection to 'ws://localhost:3001/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/static/js/bundle.js:37554
+[  196591ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  196591ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  201592ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  201592ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  204145ms] [ERROR] WebSocket connection to 'ws://localhost:3001/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/static/js/bundle.js:37554
+[  206593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  206594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  211594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  211594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  216592ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  216592ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  220163ms] [ERROR] WebSocket connection to 'ws://localhost:3001/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/static/js/bundle.js:37554
+[  221594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  221594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  226594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  226594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  231594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  231594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  236593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  236593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  241592ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  241593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  246595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  246595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  251593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  251593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  252263ms] [ERROR] WebSocket connection to 'ws://localhost:3001/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/static/js/bundle.js:37554
+[  256592ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  256592ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  261596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  261596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  266595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  266595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  271594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  271594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  276593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  276593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  281593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  281593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  286594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  286594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  291593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  291593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  296593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  296593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  301594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  301594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  306593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  306593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  311593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  311593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  316363ms] [ERROR] WebSocket connection to 'ws://localhost:3001/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/static/js/bundle.js:37554
+[  316594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  316594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  321600ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  321600ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  326594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  326594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  331595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  331595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  336593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  336593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  341596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  341596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  346594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  346594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  351594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  351594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  356593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  356593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  361594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  361594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  366594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  366595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  371593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  371593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  376594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  376594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  381599ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  381599ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  386599ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  386599ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  391599ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  391599ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  396596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  396596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  401593ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  401593ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  406595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  406595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  411596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  411596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  416595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  416595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  421595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  421595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  426595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  426595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  431595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  431595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  436594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  436594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  441595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  441595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  444482ms] [ERROR] WebSocket connection to 'ws://localhost:3001/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/static/js/bundle.js:37554
+[  446597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  446597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  451596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  451596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  456596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  456596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  461594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  461595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  466596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  466596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  471595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  471595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  476594ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  476594ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  481596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  481596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  486595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  486595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  491596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  491596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  496595ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  496595ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  501606ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  501606ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  506597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  506597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  511597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  511597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  516597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  516597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  521596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  521596ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  526597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  526597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  531597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  531597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  536599ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  536599ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  541597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  541597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  546597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  546597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  551597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  551597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  556597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  556597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  561597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  561597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  566597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  566597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  571596ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  571597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  576597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  576597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  581597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  581597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  586598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  586598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  591598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  591598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  596598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  596598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  601598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  601598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  606598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  606598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  611601ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  611601ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  616598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  616598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  621597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  621597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  626598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  626599ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  631598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  631598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  636598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  636598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  641598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  641598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  646599ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  646599ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  651598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  651598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  656598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  656598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  661598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  661598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  666599ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  666599ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  671598ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  671598ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  676597ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  676597ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  681599ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  681599ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  686599ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  686600ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[  691605ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[  691606ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[ 1136616ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[ 1136616ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499
+[ 1140736ms] [ERROR] WebSocket connection to 'ws://localhost:3001/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/static/js/bundle.js:37554
+[ 1141624ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:8010/api/games:0
+[ 1141625ms] [ERROR] Failed to fetch games: TypeError: Failed to fetch
+    at apiFetch (http://localhost:3001/static/js/bundle.js:1180:26)
+    at http://localhost:3001/static/js/bundle.js:5497:72 @ http://localhost:3001/static/js/bundle.js:5499

@@ -1,184 +1,30 @@
-# AI狼人杀多智能体系统 - 项目规划
+# 比赛交付级改造执行计划
 
-## 1. 项目概述
+## 目标
+在不重写现有 AI 狼人杀 Multi-Agent Arena 的前提下，补齐 SQLite 持久化、History/Memory API、决策链路可观测、前端历史与记忆入口、批量评测报告和交付文档。
 
-基于多Agent协作框架，构建能够自主完成信息不对称博弈的狼人杀Agent Team系统。
+## 约束
+- 遵守 KISS / YAGNI / DRY / SOLID，优先接入现有 logger、harness、memory 和 API。
+- 不直接提交 git，不直接推送，不操作 main 分支。
+- API 变更必须同步更新 `shared/api-contract.md`。
+- public/player/debug 视角必须严格过滤 private/debug 数据。
+- 数据库写入失败不能中断对局。
 
-**核心挑战：**
-- 多Agent协作/对抗与交互机制设计
-- 严格信息隔离约束下的推理、发言与决策
-- 完整对局引擎与胜负裁决
-- 结构化日志与全程可观测
+## 阶段
+| 阶段 | 状态 | 说明 |
+|---|---|---|
+| 1. 架构盘点 | complete | 梳理现有 GameEngine、GameLogger、AgentHarness、Memory、API、前端结构 |
+| 2. 数据库基础设施 | complete | 新增 `backend/src/db`，实现 SQLAlchemy models/repositories/init |
+| 3. 事件与 History API | complete | 将结构化日志同步写入 games/game_events，并提供查询接口 |
+| 4. 决策链路与 Memory DB | complete | 标准化 action_source，决策/repair/fallback 入库，Memory 检索注入与 usage 记录 |
+| 5. 前端入口 | complete | 新增 History / Agent Memory 页面或 tab |
+| 6. 批量报告与测试 | complete | 增强 batch metrics，补后端和前端最小测试 |
+| 7. 文档与验收 | complete | README、DELIVERY_REPORT、database_design、契约更新，运行验证命令 |
 
-**进阶方向选择**：③ 自进化Agent — "对局→分析→优化→再对局"自进化循环
+## 当前策略
+先交付可运行闭环：数据库表 + logger 同步 + History/Memory API + 前端入口 + 关键测试。对深度 LLM 行为链路做最小侵入接入，避免破坏现有 269+ 测试。
 
----
-
-## 2. 项目架构
-
-```
-backend/                              # 后端服务
-├── src/
-│   ├── agents/                       # Agent实现
-│   │   ├── base_agent.py             # 基础Agent类
-│   │   ├── werewolf_agent.py         # 狼人Agent
-│   │   ├── seer_agent.py             # 预言家Agent
-│   │   ├── witch_agent.py            # 女巫Agent
-│   │   ├── hunter_agent.py           # 猎人Agent
-│   │   └── villager_agent.py         # 平民Agent
-│   ├── game/                         # 游戏引擎
-│   │   ├── game_engine.py            # 核心游戏逻辑
-│   │   ├── role_manager.py           # 角色分配
-│   │   ├── phase_manager.py          # 回合阶段管理
-│   │   └── vote_system.py            # 投票裁决系统
-│   ├── communication/                # 通信与信息管理
-│   │   ├── message_bus.py            # 消息总线
-│   │   └── information_control.py    # 信息隔离控制
-│   ├── evolution/                    # 自进化模块
-│   │   ├── analyzer.py               # 对局分析器
-│   │   ├── optimizer.py              # 策略优化器
-│   │   └── experience_store.py       # 经验存储
-│   ├── logs/                         # 日志系统
-│   │   └── game_logger.py            # 结构化日志
-│   └── api/                          # API接口
-│       ├── app.py                    # FastAPI应用
-│       └── routes.py                 # 路由定义
-├── tests/                            # 测试用例
-└── requirements.txt                  # 依赖配置
-
-frontend/                             # 前端观战UI
-├── src/
-│   ├── components/                   # 组件
-│   ├── pages/                        # 页面
-│   └── hooks/                        # 自定义hooks
-└── package.json
-
-docs/                                 # 文档
-docker-compose.yml                    # 部署配置
-```
-
----
-
-## 3. 开发阶段规划
-
-### 第1周：基础设施与核心模块
-
-| 任务 | 描述 | 状态 | 负责人 |
-|------|------|------|--------|
-| 1.1 | 环境搭建与依赖配置 | `pending` | - |
-| 1.2 | 游戏规则定义与数据模型 | `pending` | - |
-| 1.3 | 角色系统设计 | `pending` | - |
-| 1.4 | 信息隔离机制实现 | `pending` | - |
-| 1.5 | 基础测试用例 | `pending` | - |
-
-**关键输出：**
-- 游戏状态数据结构
-- 角色能力定义
-- 信息隔离策略
-
-### 第2周：Agent实现与游戏引擎
-
-| 任务 | 描述 | 状态 | 负责人 |
-|------|------|------|--------|
-| 2.1 | 基础Agent类实现 | `pending` | - |
-| 2.2 | 各角色Agent策略实现 | `pending` | - |
-| 2.3 | 对局引擎与回合管理 | `pending` | - |
-| 2.4 | 投票与裁决系统 | `pending` | - |
-| 2.5 | 结构化日志系统 | `pending` | - |
-| 2.6 | 单元测试与集成测试 | `pending` | - |
-
-**关键输出：**
-- 6种角色Agent（狼人、预言家、女巫、猎人、守卫、平民）
-- 完整游戏引擎
-- 日志输出格式
-
-### 第3周：API、前端与自进化
-
-| 任务 | 描述 | 状态 | 负责人 |
-|------|------|------|--------|
-| 3.1 | RESTful API接口 | `pending` | - |
-| 3.2 | 前端观战UI开发 | `pending` | - |
-| 3.3 | 自进化模块设计 | `pending` | - |
-| 3.4 | 对局分析器实现 | `pending` | - |
-| 3.5 | 策略优化器实现 | `pending` | - |
-| 3.6 | 系统联调与测试 | `pending` | - |
-
-**关键输出：**
-- 完整API服务
-- 可视化观战界面
-- 自进化循环机制
-
----
-
-## 4. 技术选型
-
-| 分类 | 技术 | 版本 |
-|------|------|------|
-| 语言 | Python | 3.11+ |
-| 框架 | FastAPI | 0.100+ |
-| 数据库 | SQLite | 内置 |
-| AI SDK | OpenAI API | - |
-| 前端 | React | 18+ |
-| 状态管理 | Redux | - |
-| 部署 | Docker | - |
-
----
-
-## 5. 关键决策
-
-### 5.1 信息隔离策略
-- Agent只能获取其角色应有的信息
-- 狼人共享狼队友信息
-- 预言家/女巫等有独特视角
-- 使用消息总线控制信息流向
-
-### 5.2 Agent决策机制
-- 基于LLM的推理决策
-- 结合规则引擎约束
-- 支持策略模板定制
-
-### 5.3 自进化设计
-- 对局记录存储与分析
-- 关键决策点评估
-- 策略参数自动调优
-- 多局迭代优化
-
----
-
-## 6. 错误处理
-
-| 错误类型 | 处理策略 |
-|----------|----------|
-| LLM调用失败 | 降级到规则引擎 |
-| 网络超时 | 重试机制 |
-| 状态不一致 | 事务回滚 |
-| Agent异常 | 替换或跳过 |
-
----
-
-## 7. 测试计划
-
-- 单元测试：各模块独立测试
-- 集成测试：多Agent协作测试
-- 端到端测试：完整对局流程
-- 压力测试：连续多局对战
-
----
-
-## 8. 交付物
-
-| 交付物 | 说明 |
-|--------|------|
-| 后端服务 | 游戏引擎+API |
-| 前端UI | 观战界面 |
-| 测试报告 | 测试覆盖率 |
-| 技术文档 | 设计说明 |
-| 演示视频 | 系统演示 |
-
----
-
-## 进度更新记录
-
-| 日期 | 阶段 | 状态 | 备注 |
-|------|------|------|------|
-| 2026-05-20 | 规划阶段 | `in_progress` | 初始化项目规划 |
+## 错误记录
+| 时间 | 错误 | 处理 |
+|---|---|---|
+| 2026-05-26 | 初次文件列表命令 `sed` macOS 表达式错误 | 改用 `find` 和直接路径输出 |
