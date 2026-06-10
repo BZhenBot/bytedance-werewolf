@@ -114,14 +114,14 @@ def test_discussion_participants_skip_when_no_obvious_conflict():
     assert participants == []
 
 
-def test_discussion_participants_have_single_summary_speaker():
+def test_discussion_turns_contain_topic_and_defense_reply():
     engine, _ = _engine()
     engine.state.history.extend([
         {
             "type": "public_speech",
             "player_id": "p2",
             "speaker_id": "p2",
-            "content": "我怀疑p4像狼，他发言有矛盾",
+            "content": "我怀疑p4像狼，他发言有矛盾，请P4解释并给出投票意图",
             "day": 1,
             "phase": "speech",
         },
@@ -135,9 +135,52 @@ def test_discussion_participants_have_single_summary_speaker():
         },
     ])
     participants = engine.select_discussion_participants()
-    summary_speakers = [p for p in participants if p["discussion_type"] == "summarize"]
-    assert len(summary_speakers) == 1
-    assert engine.state.discussion_summary_speaker == summary_speakers[0]["player_id"]
+    assert participants, "应生成至少一个讨论回合"
+    assert all("topic" in turn and "intent" in turn for turn in participants)
+    first_topic_id = participants[0]["topic_id"]
+    first_topic = next(topic for topic in engine.state.discussion_topics if topic["topic_id"] == first_topic_id)
+    assert first_topic["speaker"] == "p2"
+    assert first_topic["target"] == "p4"
+    assert any(
+        turn["topic_id"] == first_topic_id
+        and turn["discussion_type"] == "defense"
+        and turn["player_id"] == first_topic["target"]
+        for turn in participants
+    ), "被点名target至少需要一次防守回应回合"
+
+
+def test_discussion_turn_count_respects_message_cap():
+    engine, _ = _engine()
+    engine.state.discussion_max_messages = 6
+    engine.state.history.extend([
+        {
+            "type": "public_speech",
+            "player_id": "p2",
+            "speaker_id": "p2",
+            "content": "我怀疑p4像狼，建议投p4",
+            "day": 1,
+            "phase": "speech",
+        },
+        {
+            "type": "public_speech",
+            "player_id": "p3",
+            "speaker_id": "p3",
+            "content": "我也质疑P4，请P4解释昨天票型",
+            "day": 1,
+            "phase": "speech",
+        },
+        {
+            "type": "public_speech",
+            "player_id": "p5",
+            "speaker_id": "p5",
+            "content": "我倾向投P2，P2发言逻辑有矛盾",
+            "day": 1,
+            "phase": "speech",
+        },
+    ])
+
+    participants = engine.select_discussion_participants(max_participants=4)
+    assert len(participants) <= 6
 
 
 def test_all_abstain_does_not_eliminate_anyone():

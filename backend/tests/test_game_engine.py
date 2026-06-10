@@ -1,6 +1,7 @@
 import unittest
 import sys
 import os
+from typing import Optional, Set
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from src.game.game_engine import GameEngine, GameState
@@ -16,6 +17,19 @@ class TestGameEngine(unittest.TestCase):
         self.message_bus = MessageBus()
         self.engine = GameEngine(self.logger, self.message_bus)
         self.player_ids = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12"]
+
+    def _find_player_by_role(self, role: Role):
+        for pid, player in self.engine.state.players.items():
+            if player.role == role:
+                return pid
+        return None
+
+    def _find_alive_player(self, exclude: Optional[Set[str]] = None):
+        excluded = exclude or set()
+        for pid, player in self.engine.state.players.items():
+            if player.alive and pid not in excluded:
+                return pid
+        return None
     
     def test_initialize_game(self):
         self.engine.initialize_game(self.player_ids, "test_game_001")
@@ -27,6 +41,15 @@ class TestGameEngine(unittest.TestCase):
         for pid in self.player_ids:
             self.assertIn(pid, self.engine.state.players)
             self.assertTrue(self.engine.state.players[pid].alive)
+
+    def test_round_number_syncs_with_phase_manager_day_count(self):
+        self.engine.initialize_game(self.player_ids, "test_game_001")
+        self.assertEqual(self.engine.round_number, 1)
+        self.assertEqual(self.engine.phase_manager.day_count, 1)
+
+        self.engine.phase_manager.advance_to_next_night()
+        self.assertEqual(self.engine.phase_manager.day_count, 2)
+        self.assertEqual(self.engine.round_number, 2)
     
     def test_get_alive_players(self):
         self.engine.initialize_game(self.player_ids, "test_game_001")
@@ -36,6 +59,17 @@ class TestGameEngine(unittest.TestCase):
         self.engine.state.players["p1"].alive = False
         alive = self.engine.get_alive_players()
         self.assertEqual(len(alive), 11)
+
+    def test_vote_rally_summary_deduplicates_speakers(self):
+        self.engine.initialize_game(self.player_ids, "test_game_001")
+        self.engine.state.history.extend([
+            {"type": "public_speech", "player_id": "p1", "content": "第一段发言", "day": 1},
+            {"type": "public_speech", "player_id": "p1", "content": "补充发言", "day": 1},
+            {"type": "public_speech", "player_id": "p2", "content": "回应", "day": 1},
+        ])
+
+        summary = self.engine.build_vote_rally_summary()
+        self.assertIn("已发言：p1、p2", summary)
     
     def test_get_werewolves(self):
         self.engine.initialize_game(self.player_ids, "test_game_001")
@@ -123,18 +157,15 @@ class TestGameEngine(unittest.TestCase):
     
     def test_process_hunter_shoot(self):
         self.engine.initialize_game(self.player_ids, "test_game_001")
-        
-        hunter_pid = None
-        for pid, player in self.engine.state.players.items():
-            if player.role == Role.HUNTER:
-                hunter_pid = pid
-                break
-        
+
+        hunter_pid = self._find_player_by_role(Role.HUNTER)
+        target_pid = self._find_alive_player(exclude={hunter_pid})
+
         self.engine.state.players[hunter_pid].alive = False
-        self.engine.process_hunter_shoot(hunter_pid, "p1")
-        
-        self.assertFalse(self.engine.state.players["p1"].alive)
-        self.assertIn("p1", self.engine.state.eliminated_players)
+        self.engine.process_hunter_shoot(hunter_pid, target_pid)
+
+        self.assertFalse(self.engine.state.players[target_pid].alive)
+        self.assertIn(target_pid, self.engine.state.eliminated_players)
     
     def test_cast_vote_invalid_voter(self):
         self.engine.initialize_game(self.player_ids, "test_game_001")
@@ -151,30 +182,21 @@ class TestGameEngine(unittest.TestCase):
     
     def test_get_partial_info_werewolf(self):
         self.engine.initialize_game(self.player_ids, "test_game_001")
-        
-        wolf_pid = None
-        for pid, player in self.engine.state.players.items():
-            if player.role == Role.WEREWOLF:
-                wolf_pid = pid
-                break
-        
+
+        wolf_pid = self._find_player_by_role(Role.WEREWOLF)
         info = self.engine.get_partial_info(wolf_pid)
         self.assertIn('wolf_team', info)
         self.assertEqual(len(info['wolf_team']), 4)
     
     def test_get_partial_info_seer(self):
         self.engine.initialize_game(self.player_ids, "test_game_001")
-        
-        seer_pid = None
-        for pid, player in self.engine.state.players.items():
-            if player.role == Role.SEER:
-                seer_pid = pid
-                break
-        
-        self.engine.set_night_seer("p1")
+
+        seer_pid = self._find_player_by_role(Role.SEER)
+        target_pid = self._find_alive_player(exclude={seer_pid})
+        self.engine.set_night_seer(target_pid)
         info = self.engine.get_partial_info(seer_pid)
         self.assertIn('seer_results', info)
-        self.assertIn('p1', info['seer_results'])
+        self.assertIn(target_pid, info['seer_results'])
     
     def test_get_public_info(self):
         self.engine.initialize_game(self.player_ids, "test_game_001")

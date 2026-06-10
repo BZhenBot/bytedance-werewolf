@@ -39,24 +39,24 @@ export const PlayerSeat = ({
       data-testid="player-seat"
       onClick={() => onSelect && onSelect(player)}
       className={`
-        relative w-full text-left transition-all duration-200
+        arena-seat-enter relative w-full text-left transition-all duration-300
         ${compact ? 'p-2' : 'p-2.5'}
-        rounded-lg border
+        rounded-2xl border shadow-lg
         ${selected ? 'border-amber-300 ring-2 ring-amber-300/40' : 'border-white/10'}
-        ${isSpeaking ? 'shadow-[0_0_0_2px_rgba(34,197,94,0.45)]' : ''}
-        ${isAlive ? 'bg-gray-900/85 hover:bg-gray-800/95' : 'bg-gray-950/70 opacity-55 grayscale'}
+        ${isSpeaking ? 'shadow-[0_0_0_2px_rgba(34,197,94,0.45),0_18px_34px_rgba(0,0,0,0.36)]' : 'shadow-[0_16px_30px_rgba(0,0,0,0.28)]'}
+        ${isAlive ? 'bg-gradient-to-br from-slate-800/95 to-slate-950/95 hover:-translate-y-0.5 hover:border-white/25 hover:from-slate-800 hover:to-slate-900' : 'bg-gray-950/70 opacity-55 grayscale'}
       `}
       title={`${displayName} ${player?.title || ''}`}
     >
       {isSpeaking && (
-        <span className="absolute -top-2 left-2 px-1.5 py-0.5 rounded bg-green-500 text-[10px] font-bold text-gray-950">
+        <span className="absolute -top-2 left-2 rounded-full bg-green-400 px-2 py-0.5 text-[10px] font-bold text-gray-950 shadow-lg shadow-green-950/30">
           发言中
         </span>
       )}
 
       <div className="flex items-center gap-2">
         <div
-          className="h-9 w-9 flex-shrink-0 rounded-lg flex items-center justify-center text-sm font-bold text-white border border-white/15"
+          className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-white/15 text-sm font-black text-white shadow-inner"
           style={{ background: `linear-gradient(135deg, ${palette[0]}, ${palette[1]})` }}
         >
           P{seat}
@@ -74,7 +74,7 @@ export const PlayerSeat = ({
 
       <div className="mt-2 flex flex-wrap gap-1.5">
         <span
-          className="px-1.5 py-0.5 rounded text-[11px] font-medium"
+          className="rounded-full px-2 py-0.5 text-[11px] font-medium"
           style={{
             color: roleVisible ? roleColor.text : '#cbd5e1',
             backgroundColor: roleVisible ? `${roleColor.border}24` : 'rgba(51, 65, 85, 0.7)'
@@ -83,7 +83,7 @@ export const PlayerSeat = ({
           {roleVisible ? roleColor.label : '身份隐藏'}
         </span>
         {player?.personality && (
-          <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[11px] text-cyan-100">
+          <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-cyan-100">
             {player.personality}
           </span>
         )}
@@ -92,12 +92,12 @@ export const PlayerSeat = ({
       {(voteTarget || statusTags.length > 0) && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {voteTarget && (
-            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-[11px] text-amber-200">
+            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-200">
               {voteTarget === 'abstain' ? '弃票' : `投 P${voteTarget.replace('player_', '')}`}
             </span>
           )}
           {statusTags.slice(0, voteTarget ? 1 : 2).map(tag => (
-            <span key={tag} className="px-1.5 py-0.5 rounded bg-black/25 text-[11px] text-gray-300">
+            <span key={tag} className="rounded-full bg-black/25 px-2 py-0.5 text-[11px] text-gray-300">
               {tag}
             </span>
           ))}

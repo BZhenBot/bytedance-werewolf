@@ -23,8 +23,17 @@ from src.game.models import ActionType, Observation
 from src.game.role_manager import Role, Team
 from src.game.phase_manager import GamePhase
 from src.agents.harness import AgentHarness
-from src.agents.harness.agent_identity import AgentIdentityManager, GameSeatAssignment, DEFAULT_AGENT_POOL
+from src.agents.harness.agent_identity import GameSeatAssignment
 from src.agents.player_agent import PlayerAgent
+from src.agents.registry import get_agent_registry
+from src.db.repositories import GameRepository, safe_db_write
+
+
+def _persist_game_run_config(game_id: str, config: Dict[str, Any]) -> None:
+    def write(db):
+        GameRepository(db).update_game_config(game_id, config)
+
+    safe_db_write(write)
 
 
 class SmartFakeLLMClient:
@@ -72,6 +81,8 @@ def run_single_game(
     log_dir: str = "logs",
     use_harness: bool = True,
     enable_persistent_memory: bool = True,
+    agent_ids: Optional[list[str]] = None,
+    run_config: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """运行单局游戏"""
     # 验证冲突
@@ -92,7 +103,9 @@ def run_single_game(
     )
 
     # 初始化AgentHarness
-    from src.agents.llm_integration import llm_client as llm_client_instance
+    from src.agents.llm_integration import llm_client as llm_client_instance, require_real_llm_configured
+    if use_real_llm:
+        require_real_llm_configured(llm_client_instance)
     harness = AgentHarness(
         log_dir=log_dir,
         witch_can_see_kill_target=True,
@@ -100,15 +113,31 @@ def run_single_game(
         logger=logger,
     )
 
-    # 初始化12人局
+    # 初始化12人局 + 预设Agent分配
     player_ids = [f"player_{i}" for i in range(1, 13)]
-    engine.initialize_game(player_ids, game_id)
+    registry = get_agent_registry()
+    selected_agent_ids, selection_warnings = registry.validate_selection(
+        agent_ids,
+        len(player_ids),
+        allow_duplicates=False,
+    )
+    agent_assignments = dict(zip(player_ids, selected_agent_ids))
+    agent_profiles = {agent_id: registry.get_agent(agent_id) or {} for agent_id in selected_agent_ids}
+
+    engine.initialize_game(
+        player_ids,
+        game_id,
+        agent_assignments=agent_assignments,
+        agent_profiles=agent_profiles,
+        player_types={player_id: "ai" for player_id in player_ids},
+    )
 
     # 创建座位分配并设置到harness
-    identity_mgr = AgentIdentityManager()
-    seat_assignment = identity_mgr.create_seat_assignment(game_id, player_ids, DEFAULT_AGENT_POOL)
+    seat_assignment = GameSeatAssignment(game_id=game_id, seat_map=agent_assignments)
     harness.set_seat_assignment(seat_assignment)
-    agent_assignments = seat_assignment.seat_map
+    harness.set_agent_metadata(agent_profiles)
+    if selection_warnings:
+        print(f"Agent选择提示: {selection_warnings}")
 
     # 替换PlayerAgent为harness版本
     for pid in player_ids:
@@ -129,6 +158,27 @@ def run_single_game(
     if not use_real_llm:
         llm_patch = patch('src.agents.player_agent.llm_client', fake_llm)
         llm_patch.start()
+
+    from src.agents.llm_integration import llm_client
+    _persist_game_run_config(game_id, {
+        "use_real_llm": use_real_llm,
+        "model_name": getattr(llm_client, "model", None) if use_real_llm else "FakeLLM",
+        "llm_base_url": getattr(llm_client, "base_url", None) if use_real_llm else None,
+        "max_days": max_days,
+        "use_harness": use_harness,
+        "use_legacy_agent": use_legacy_agent,
+        "enable_persistent_memory": enable_persistent_memory,
+        "agent_ids": selected_agent_ids,
+        "agent_assignments": agent_assignments,
+        **(run_config or {}),
+    })
+    llm_baseline = {
+        "total_prompt_tokens": getattr(llm_client, "total_prompt_tokens", 0),
+        "total_completion_tokens": getattr(llm_client, "total_completion_tokens", 0),
+        "total_tokens": getattr(llm_client, "total_tokens", 0),
+        "call_count": len(getattr(llm_client, "llm_call_history", [])),
+        "latency_count": len(getattr(llm_client, "latency_list", [])),
+    }
 
     start_time = time.time()
     winner = None
@@ -252,6 +302,7 @@ def run_single_game(
             # 发言阶段
             print("\n📢 进入发言阶段...")
             engine.phase_manager.current_phase = GamePhase.SPEECH
+            engine.set_speech_order(engine.get_alive_player_ids())
             for player_id in engine.get_alive_player_ids():
                 player = engine.state.players[player_id]
                 print(f"\n🎤 {player_id} ({player.role.value}) 正在发言...")
@@ -297,6 +348,7 @@ def run_single_game(
                 player_id = item["player_id"]
                 player = engine.state.players[player_id]
                 print(f"\n🗣️  {player_id} ({player.role.value}) 正在自由讨论...")
+                engine.state.current_discussion_turn = dict(item)
 
                 obs = engine.information_filter.build_observation(
                     game_id=game_id,
@@ -314,6 +366,9 @@ def run_single_game(
                 )
                 action.discussion_type = item.get("discussion_type")
                 action.target = item.get("target")
+                action.intent = item.get("intent")
+                action.topic = item.get("topic")
+                action.discussion_turn_id = item.get("turn_id")
                 total_actions += 1
 
                 if action.reason_summary:
@@ -331,6 +386,7 @@ def run_single_game(
                     discussion_type = getattr(action, "discussion_type", None) or "summarize"
                     print(f"   🗣️  讨论类型: {discussion_type}")
                     print(f"   🗣️  讨论内容: {action.public_message}")
+            engine.state.current_discussion_turn = None
 
             # 投票阶段
             print("\n🗳️  进入投票阶段...")
@@ -446,8 +502,16 @@ def run_single_game(
 
     # 获取token统计
     fallback_rate = round(fallback_count / total_actions, 4) if total_actions > 0 else 0
-    from src.agents.llm_integration import llm_client
-    stats = llm_client.get_statistics()
+    raw_stats = llm_client.get_statistics()
+    game_latencies = getattr(llm_client, "latency_list", [])[llm_baseline["latency_count"]:]
+    stats = {
+        **raw_stats,
+        "total_prompt_tokens": max(0, getattr(llm_client, "total_prompt_tokens", 0) - llm_baseline["total_prompt_tokens"]),
+        "total_completion_tokens": max(0, getattr(llm_client, "total_completion_tokens", 0) - llm_baseline["total_completion_tokens"]),
+        "total_tokens": max(0, getattr(llm_client, "total_tokens", 0) - llm_baseline["total_tokens"]),
+        "llm_call_count": max(0, len(getattr(llm_client, "llm_call_history", [])) - llm_baseline["call_count"]),
+        "average_latency_ms": round(sum(game_latencies) / len(game_latencies), 2) if game_latencies else 0,
+    }
 
     # 生成AgentHarness复盘和patch建议
     decision_trace_count = len(harness.reflection_engine.traces) if harness else 0
@@ -502,7 +566,10 @@ def run_single_game(
         "invalid_action_count": invalid_action_count,
         "llm_error_count": llm_error_count,
         "fallback_rate": fallback_rate,
+        "total_prompt_tokens": stats.get('total_prompt_tokens', 0),
+        "total_completion_tokens": stats.get('total_completion_tokens', 0),
         "total_tokens": stats.get('total_tokens', 0),
+        "llm_call_count": stats.get('llm_call_count', 0),
         "average_latency_ms": stats.get('average_latency_ms', 0),
         "duration_ms": duration_ms,
         "use_legacy_agent": use_legacy_agent,
@@ -513,7 +580,12 @@ def run_single_game(
         "seed": seed,
         "log_path": f"{log_dir}/{game_id}.json",
         "decision_trace_count": decision_trace_count,
+        "selected_agent_ids": selected_agent_ids,
+        "agent_selection_warnings": selection_warnings,
         "agent_assignments": agent_assignments,
+        "role_assignments": {
+            pid: player.role.value for pid, player in engine.state.players.items()
+        },
         "agent_review_path": review_path,
         "patch_suggestions_path": patch_path,
         "memory_update_summary": memory_update_summary,
@@ -543,21 +615,22 @@ def run_single_game(
 
     # 如果使用了真实 LLM，保存 LLM 调用日志
     if use_real_llm:
+        game_llm_calls = llm_client.llm_call_history[llm_baseline["call_count"]:]
         # 保存完整版本（包含输入输出）
         full_llm_log_path = f"{log_dir}/{game_id}_llm_full.json"
         with open(full_llm_log_path, 'w') as f:
             json.dump({
                 'game_id': game_id,
-                'total_prompt_tokens': llm_client.total_prompt_tokens,
-                'total_completion_tokens': llm_client.total_completion_tokens,
-                'total_tokens': llm_client.total_tokens,
-                'calls': llm_client.llm_call_history
+                'total_prompt_tokens': stats.get('total_prompt_tokens', 0),
+                'total_completion_tokens': stats.get('total_completion_tokens', 0),
+                'total_tokens': stats.get('total_tokens', 0),
+                'calls': game_llm_calls
             }, f, indent=2, ensure_ascii=False)
 
         # 保存只包含输出的版本
         output_only_log_path = f"{log_dir}/{game_id}_llm_output.json"
         output_only_calls = []
-        for call in llm_client.llm_call_history:
+        for call in game_llm_calls:
             output_only_calls.append({
                 'timestamp': call['timestamp'],
                 'model': call['model'],
@@ -571,9 +644,9 @@ def run_single_game(
         with open(output_only_log_path, 'w') as f:
             json.dump({
                 'game_id': game_id,
-                'total_prompt_tokens': llm_client.total_prompt_tokens,
-                'total_completion_tokens': llm_client.total_completion_tokens,
-                'total_tokens': llm_client.total_tokens,
+                'total_prompt_tokens': stats.get('total_prompt_tokens', 0),
+                'total_completion_tokens': stats.get('total_completion_tokens', 0),
+                'total_tokens': stats.get('total_tokens', 0),
                 'calls': output_only_calls
             }, f, indent=2, ensure_ascii=False)
 
@@ -605,13 +678,13 @@ def run_single_game(
 
     if use_real_llm:
         print(f"\n💰 Token 使用统计:")
-        print(f"   📥 输入 Token: {llm_client.total_prompt_tokens}")
-        print(f"   📤 输出 Token: {llm_client.total_completion_tokens}")
-        print(f"   📊 总 Token: {llm_client.total_tokens}")
+        print(f"   📥 输入 Token: {stats.get('total_prompt_tokens', 0)}")
+        print(f"   📤 输出 Token: {stats.get('total_completion_tokens', 0)}")
+        print(f"   📊 总 Token: {stats.get('total_tokens', 0)}")
 
         # 估算费用 (DeepSeek V4 Flash 价格: 约 ¥0.0003/1K 输入, ¥0.0006/1K 输出)
-        input_cost = llm_client.total_prompt_tokens * 0.0003 / 1000
-        output_cost = llm_client.total_completion_tokens * 0.0006 / 1000
+        input_cost = stats.get('total_prompt_tokens', 0) * 0.0003 / 1000
+        output_cost = stats.get('total_completion_tokens', 0) * 0.0006 / 1000
         total_cost = input_cost + output_cost
         print(f"   💸 估算费用: ¥{total_cost:.4f}")
 
@@ -628,13 +701,16 @@ if __name__ == "__main__":
     parser.add_argument("--max-days", type=int, default=10, help="最大天数")
     parser.add_argument("--seed", type=int, default=None, help="随机种子")
     parser.add_argument("--log-dir", type=str, default="logs", help="日志目录")
+    parser.add_argument("--agent-ids", type=str, default="", help="逗号分隔的agent_id列表，数量不足会自动补齐")
 
     args = parser.parse_args()
+    cli_agent_ids = [item.strip() for item in args.agent_ids.split(",") if item.strip()]
 
     run_single_game(
         use_legacy_agent=args.use_legacy_agent,
         use_real_llm=args.use_real_llm,
         max_days=args.max_days,
         seed=args.seed,
-        log_dir=args.log_dir
+        log_dir=args.log_dir,
+        agent_ids=cli_agent_ids or None,
     )

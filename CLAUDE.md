@@ -19,7 +19,10 @@ cd backend && python -m pytest tests/test_game_engine.py -v
 cd backend && python scripts/run_single_game.py --max-days 3
 
 # 真实 LLM 单局游戏
-cd backend && python scripts/run_single_game.py --use-real-llm --max-days 3
+cd backend && python scripts/run_single_game.py --use-real-llm --max-days 10
+
+# 真实 LLM 标准 Demo batch
+cd backend && python scripts/run_batch_games.py --use-real-llm --agent-pool preset_20 --num-games 3 --max-workers 1 --max-days 10
 
 # FakeLLM 批量游戏
 cd backend && python scripts/run_batch_games.py --num-games 5 --max-days 5

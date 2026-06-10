@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from typing import Any, Dict, Iterable, Optional
 
@@ -8,10 +8,21 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .database import session_scope
-from .models import AgentMemoryRecord, AgentMemoryUsageRecord, GameEventRecord, GameRecord
+from .models import (
+    AgentDefinitionRecord,
+    AgentMemoryRecord,
+    AgentMemoryUsageRecord,
+    GameAgentAssignmentRecord,
+    GameEventRecord,
+    GameRecord,
+)
 
 
 logger = logging.getLogger(__name__)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _json_dumps(value: Any) -> Optional[str]:
@@ -31,12 +42,17 @@ def _json_loads(value: Optional[str], fallback: Any = None) -> Any:
 
 def _parse_dt(value: Any) -> Optional[datetime]:
     if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            return value.astimezone(timezone.utc).replace(tzinfo=None)
         return value
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value)
+        return datetime.fromtimestamp(value, tz=timezone.utc).replace(tzinfo=None)
     if isinstance(value, str) and value:
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if parsed.tzinfo is not None:
+                return parsed.astimezone(timezone.utc).replace(tzinfo=None)
+            return parsed
         except ValueError:
             return None
     return None
@@ -152,10 +168,21 @@ class GameRepository:
             player_count=player_count,
             current_day=current_day,
             current_phase=current_phase,
-            started_at=datetime.utcnow(),
+            started_at=_utcnow(),
             config_json=_json_dumps(config or {}),
         )
         self.db.add(record)
+        self.db.flush()
+        return record
+
+    def update_game_config(self, game_id: str, config: Dict[str, Any], merge: bool = True) -> Optional[GameRecord]:
+        record = self.get_game(game_id)
+        if not record:
+            return None
+        existing = _json_loads(record.config_json, {}) if merge else {}
+        existing.update(config or {})
+        record.config_json = _json_dumps(existing)
+        record.updated_at = _utcnow()
         self.db.flush()
         return record
 
@@ -190,7 +217,7 @@ class GameRepository:
             record.summary_json = _json_dumps(summary)
         if ended_at is not None:
             record.ended_at = ended_at
-        record.updated_at = datetime.utcnow()
+        record.updated_at = _utcnow()
         self.db.flush()
         return record
 
@@ -227,6 +254,7 @@ class GameRepository:
                 "started_at": game.started_at.isoformat() if game.started_at else None,
                 "ended_at": game.ended_at.isoformat() if game.ended_at else None,
                 "event_count": count,
+                "config": _json_loads(game.config_json, {}),
             }
             for game, count in rows
         ]
@@ -245,6 +273,77 @@ class GameRepository:
             "config": _json_loads(record.config_json, {}),
             "summary": _json_loads(record.summary_json, {}),
         }
+
+
+class AgentDefinitionRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def upsert_definition(self, definition: Dict[str, Any]) -> AgentDefinitionRecord:
+        record = self.db.execute(
+            select(AgentDefinitionRecord).where(AgentDefinitionRecord.agent_id == definition["agent_id"])
+        ).scalar_one_or_none()
+        if not record:
+            record = AgentDefinitionRecord(agent_id=definition["agent_id"], name=definition.get("name") or definition["agent_id"])
+            self.db.add(record)
+        record.name = definition.get("name") or definition["agent_id"]
+        record.avatar = definition.get("avatar")
+        record.persona = definition.get("persona")
+        record.description = definition.get("description")
+        record.speech_style = definition.get("speech_style")
+        record.strategy_tags_json = _json_dumps(definition.get("strategy_tags", []))
+        record.default_profile_json = _json_dumps(definition.get("default_profile", {}))
+        record.enabled = 1 if definition.get("enabled", True) else 0
+        record.updated_at = _utcnow()
+        self.db.flush()
+        return record
+
+
+class GameAgentAssignmentRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def upsert_assignments(self, game_id: str, assignments: list[Dict[str, Any]]) -> None:
+        for item in assignments:
+            record = self.db.execute(
+                select(GameAgentAssignmentRecord).where(
+                    GameAgentAssignmentRecord.game_id == game_id,
+                    GameAgentAssignmentRecord.player_id == item["player_id"],
+                )
+            ).scalar_one_or_none()
+            if not record:
+                record = GameAgentAssignmentRecord(
+                    game_id=game_id,
+                    player_id=item["player_id"],
+                    seat=item["seat"],
+                    agent_id=item["agent_id"],
+                )
+                self.db.add(record)
+            record.seat = item["seat"]
+            record.agent_id = item["agent_id"]
+            record.display_name = item.get("display_name")
+            record.assigned_role = item.get("assigned_role")
+        self.db.flush()
+
+    def list_assignments(self, game_id: str, include_role: bool = True) -> list[Dict[str, Any]]:
+        rows = self.db.execute(
+            select(GameAgentAssignmentRecord)
+            .where(GameAgentAssignmentRecord.game_id == game_id)
+            .order_by(GameAgentAssignmentRecord.seat.asc())
+        ).scalars().all()
+        result = []
+        for row in rows:
+            item = {
+                "game_id": row.game_id,
+                "player_id": row.player_id,
+                "seat": row.seat,
+                "agent_id": row.agent_id,
+                "display_name": row.display_name,
+            }
+            if include_role:
+                item["assigned_role"] = row.assigned_role
+            result.append(item)
+        return result
 
 
 class GameEventRepository:
@@ -283,7 +382,7 @@ class GameEventRepository:
             visibility=visibility or "public",
             content=content,
             payload_json=_json_dumps(payload or {}),
-            created_at=_parse_dt(created_at) or datetime.utcnow(),
+            created_at=_parse_dt(created_at) or _utcnow(),
         )
         self.db.add(record)
         self.db.flush()
@@ -391,7 +490,7 @@ class AgentMemoryRepository:
             exact.confidence = max(exact.confidence, confidence)
             exact.importance = max(exact.importance, importance)
             exact.usage_count += 1
-            exact.updated_at = datetime.utcnow()
+            exact.updated_at = _utcnow()
             self.db.flush()
             return exact
 
@@ -400,7 +499,7 @@ class AgentMemoryRepository:
             similar.confidence = max(similar.confidence, confidence)
             similar.importance = min(1.0, max(similar.importance, importance) + 0.05)
             similar.usage_count += 1
-            similar.updated_at = datetime.utcnow()
+            similar.updated_at = _utcnow()
             self.db.flush()
             return similar
 
@@ -493,7 +592,7 @@ class AgentMemoryRepository:
             memory = self.db.get(AgentMemoryRecord, memory_id)
             if memory:
                 memory.usage_count += 1
-                memory.last_used_at = datetime.utcnow()
+                memory.last_used_at = _utcnow()
         self.db.flush()
         return usage
 

@@ -1,7 +1,8 @@
 """Stage 2 & 3: API contract alignment tests."""
+import json
 import pytest
 from fastapi.testclient import TestClient
-from src.api.app import app, active_games, _visible_event_payload
+from src.api.app import app, active_games, _report_item_from_metrics, _visible_event_payload
 from src.game.phase_manager import GamePhase, NightPhase
 
 client = TestClient(app)
@@ -44,6 +45,159 @@ class TestCreateGame:
         resp = client.post("/api/games", json={})
         assert resp.status_code == 201
 
+    def test_create_game_with_human_player_ids(self):
+        resp = client.post("/api/games", json={"player_count": 12, "human_player_ids": ["player_1"]})
+        assert resp.status_code == 201
+        data = resp.json()
+        assert data["human_player_ids"] == ["player_1"]
+        assert data["player_types"]["player_1"] == "human"
+        assert data["player_types"]["player_2"] == "ai"
+
+        state = client.get(f"/api/games/{data['game_id']}/public-state").json()
+        players = {player["player_id"]: player for player in state["players"]}
+        assert players["player_1"]["player_type"] == "human"
+        assert players["player_1"]["is_ai"] is False
+
+    def test_agent_registry_api_returns_agents(self):
+        resp = client.get("/api/agents")
+        assert resp.status_code == 200
+        agents = resp.json()["agents"]
+        assert len(agents) >= 12
+        assert {"agent_id", "name", "persona", "strategy_tags"} <= set(agents[0].keys())
+
+    def test_create_game_with_agent_ids_binds_players(self):
+        agent_ids = ["agent_linzhou_001", "agent_xuran_002", "agent_mobei_003"]
+        resp = client.post("/api/games", json={"player_count": 9, "agent_ids": agent_ids})
+        assert resp.status_code == 201
+        game_id = resp.json()["game_id"]
+        engine = active_games[game_id]
+        assert engine.state.agent_assignments["player_1"] == "agent_linzhou_001"
+        assert engine.state.players["player_1"].agent_id == "agent_linzhou_001"
+        assert len(resp.json()["agent_ids"]) == 9
+
+    def test_agent_selection_rejects_invalid_duplicate_and_excess(self):
+        duplicate = client.post("/api/games", json={"player_count": 9, "agent_ids": ["agent_linzhou_001", "agent_linzhou_001"]})
+        assert duplicate.status_code == 400
+        invalid = client.post("/api/games", json={"player_count": 9, "agent_ids": ["agent_missing"]})
+        assert invalid.status_code == 400
+        excess = client.post("/api/games", json={"player_count": 9, "agent_ids": [f"agent_{i}" for i in range(10)]})
+        assert excess.status_code == 400
+
+    def test_llm_status_contract(self):
+        resp = client.get("/api/llm/status")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert {"configured", "mode", "model_name", "llm_call_count", "total_tokens", "estimated_cost"} <= set(data.keys())
+        assert data["mode"] in {"real", "fake"}
+
+    def test_reports_contract(self):
+        resp = client.get("/api/reports?real_llm_only=true")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert {
+            "reports",
+            "real_llm_only",
+            "demo_standard_only",
+            "real_count",
+            "real_demo_count",
+            "offline_count",
+            "llm_status",
+            "excellence_status",
+        } <= set(data.keys())
+        assert data["real_llm_only"] is True
+        assert data["demo_standard_only"] is True
+        assert isinstance(data["reports"], list)
+        assert {"ci", "acceptance", "generated_at"} <= set(data["excellence_status"].keys())
+        assert {"score", "minimum_score", "passed", "failed_count", "failed_checks"} <= set(data["excellence_status"]["acceptance"].keys())
+
+    def test_report_item_keeps_top_level_cost_fields(self, tmp_path):
+        metrics_path = tmp_path / "batch_compat_metrics.json"
+        metrics_path.write_text(json.dumps({
+            "experiment_config": {
+                "use_real_llm": True,
+                "model_name": "deepseek-v4-flash",
+                "game_count": 3,
+                "success_count": 3,
+                "failure_count": 0,
+                "max_days": 10,
+                "max_workers": 1,
+            },
+            "total_tokens": 100,
+            "estimated_cost": 0.02,
+            "avg_llm_latency": 1200,
+        }), encoding="utf-8")
+
+        item = _report_item_from_metrics(str(metrics_path))
+
+        assert item["demo_standard"] is True
+        assert item["total_tokens"] == 100
+        assert item["estimated_cost"] == 0.02
+        assert item["avg_llm_latency"] == 1200
+
+    def test_report_item_normalizes_compact_generated_at(self, tmp_path):
+        metrics_path = tmp_path / "batch_timestamp_metrics.json"
+        metrics_path.write_text(json.dumps({
+            "experiment_config": {
+                "use_real_llm": True,
+                "model_name": "deepseek-v4-flash",
+                "game_count": 3,
+                "success_count": 3,
+                "failure_count": 0,
+                "max_days": 10,
+                "max_workers": 1,
+                "timestamp": "20260603_165249",
+            },
+        }), encoding="utf-8")
+
+        item = _report_item_from_metrics(str(metrics_path))
+
+        assert item["generated_at"] == "2026-06-03T16:52:49"
+        assert item["generated_at_raw"] == "20260603_165249"
+
+    def test_report_item_exposes_governance_leak_examples(self, tmp_path):
+        metrics_path = tmp_path / "batch_governance_metrics.json"
+        metrics_path.write_text(json.dumps({
+            "experiment_config": {
+                "use_real_llm": True,
+                "model_name": "deepseek-v4-flash",
+                "game_count": 3,
+                "success_count": 3,
+                "failure_count": 0,
+                "max_days": 10,
+                "max_workers": 1,
+            },
+            "governance_metrics": {
+                "reviewed_games": 3,
+                "private_info_leak_count": 1,
+                "info_leak_check_passed": False,
+                "private_info_leak_examples": [{
+                    "game_id": "game_leak_001",
+                    "player_id": "player_6",
+                    "role": "werewolf",
+                    "day": 2,
+                    "phase": "speech",
+                    "detail": "公开夜刀意图",
+                    "evidence": "我建议今晚刀player_6",
+                }],
+            },
+            "real_llm_runtime": {
+                "use_real_llm": True,
+                "api_key_configured": True,
+                "ready_for_real_llm": True,
+                "model_name": "deepseek-v4-flash",
+                "base_url": "https://api.deepseek.com",
+                "fail_fast_enforced": True,
+            },
+        }), encoding="utf-8")
+
+        item = _report_item_from_metrics(str(metrics_path))
+
+        assert item["info_leak_check_passed"] is False
+        assert item["governance_metrics"]["private_info_leak_count"] == 1
+        assert item["governance_metrics"]["private_info_leak_examples"][0]["game_id"] == "game_leak_001"
+        assert item["real_llm_runtime"]["ready_for_real_llm"] is True
+        assert item["real_llm_runtime"]["fail_fast_enforced"] is True
+
 
 class TestStepPhase:
     """POST /api/games/{id}/step — 契约接口"""
@@ -73,6 +227,7 @@ class TestStepPhase:
         # public 模式下 role 必须为 null
         for p in data["players"]:
             assert p["role"] is None
+            assert p.get("agent_id") is None
             assert "player_id" in p
             assert "alive" in p
         assert isinstance(data["recent_events"], list)
@@ -134,6 +289,44 @@ class TestPublicGameState:
             assert player["personality"]
             assert player["speech_style"]
             assert player["short_bio"]
+
+    def test_public_state_exposes_pending_human_action(self):
+        resp = client.post("/api/games", json={"player_count": 12, "human_player_ids": ["player_1"]})
+        game_id = resp.json()["game_id"]
+        engine = active_games[game_id]
+
+        wolf_id = next(pid for pid, player in engine.state.players.items() if player.role.value == "werewolf")
+        engine.state.player_types[wolf_id] = "human"
+        engine.state.players[wolf_id].player_type = "human"
+        engine.state.wolf_leader = wolf_id
+
+        state_resp = client.get(f"/api/games/{game_id}/public-state")
+        assert state_resp.status_code == 200
+        data = state_resp.json()
+        pending = data.get("pending_human_action")
+        assert pending is not None
+        assert pending["player_id"] == wolf_id
+        assert pending["phase"] == "night"
+
+    def test_debug_state_exposes_agent_id_and_role(self):
+        resp = client.post("/api/games", json={"player_count": 9, "agent_ids": ["agent_linzhou_001"]})
+        game_id = resp.json()["game_id"]
+        state_resp = client.get(f"/api/games/{game_id}?view_mode=debug")
+        assert state_resp.status_code == 200
+        players = state_resp.json()["players"]
+        assert players["player_1"]["agent_id"] == "agent_linzhou_001"
+        assert players["player_1"]["role"] in {"werewolf", "seer", "witch", "hunter", "guard", "villager"}
+
+    def test_history_detail_returns_game_agent_assignments(self):
+        resp = client.post("/api/games", json={"player_count": 9, "agent_ids": ["agent_linzhou_001"]})
+        game_id = resp.json()["game_id"]
+        history = client.get(f"/api/history/games/{game_id}?visibility=debug")
+        assert history.status_code == 200
+        assignments = history.json()["game_agent_assignments"]
+        assert assignments[0]["player_id"] == "player_1"
+        assert assignments[0]["agent_id"] == "agent_linzhou_001"
+        assert assignments[0]["seat"] == 1
+        assert "assigned_role" in assignments[0]
 
     def test_public_state_does_not_reveal_alive_roles_or_private_night_data(self):
         resp = client.post("/api/games", json={"player_count": 12})
@@ -286,6 +479,22 @@ class TestGameControls:
         assert data["speed"] == 1
         assert data["is_paused"] is False
 
+    def test_human_action_endpoint_accepts_vote(self):
+        resp = client.post("/api/games", json={"player_count": 12, "human_player_ids": ["player_1"]})
+        game_id = resp.json()["game_id"]
+        engine = active_games[game_id]
+        engine.phase_manager.current_phase = GamePhase.VOTE
+        engine.state.votes = {}
+
+        vote_resp = client.post(
+            f"/api/games/{game_id}/human/action",
+            json={"player_id": "player_1", "action_type": "vote", "target_id": "player_2"},
+        )
+        assert vote_resp.status_code == 200
+        data = vote_resp.json()
+        assert data["success"] is True
+        assert engine.state.votes["player_1"] == "player_2"
+
 
 class TestGameSummary:
     """GET /api/games/{id}/summary — 局后战报"""
@@ -392,6 +601,56 @@ class TestGameEvents:
         assert resp.status_code == 200
         for e in resp.json()["events"]:
             assert e["visibility"] == "public"
+
+    def test_events_default_view_hides_debug_payload(self):
+        gid = _create_and_step()
+        active_games[gid].state.history.append({
+            "type": "fallback",
+            "visibility": "debug",
+            "phase": "night",
+            "day": 1,
+            "actor_id": "player_1",
+            "payload": {
+                "fallback_reason": "parse_failure",
+                "private_state": "hidden",
+                "original_action": {"role": "werewolf"},
+                "repaired_action": {"action_type": "skip"},
+            },
+        })
+        active_games[gid].state.history.append({
+            "type": "memory_write",
+            "visibility": "debug",
+            "phase": "night",
+            "day": 1,
+            "actor_id": "agent_alpha_001",
+            "payload": {
+                "actor_id": "agent_alpha_001",
+                "scope": "private",
+                "source_event_id": "event_fallback_001",
+                "timestamp": "2026-06-04T00:00:00Z",
+                "private_state": "hidden",
+            },
+        })
+
+        public_resp = client.get(f"/api/games/{gid}/events")
+        assert public_resp.status_code == 200
+        public_events = public_resp.json()["events"]
+        assert all(event["visibility"] == "public" for event in public_events)
+        assert "private_state" not in json.dumps(public_events)
+        assert "werewolf" not in json.dumps(public_events)
+
+        debug_resp = client.get(f"/api/games/{gid}/events?visibility=debug")
+        assert debug_resp.status_code == 200
+        debug_events = debug_resp.json()["events"]
+        fallback_events = [event for event in debug_events if event["type"] == "fallback"]
+        memory_events = [event for event in debug_events if event["type"] == "memory_write"]
+        assert fallback_events
+        assert memory_events
+        fallback_payload = fallback_events[-1]["payload"]
+        assert {"actor_id", "fallback_reason", "original_action", "repaired_action"} <= set(fallback_payload)
+        memory_payload = memory_events[-1]["payload"]
+        assert {"actor_id", "scope", "source_event_id", "timestamp"} <= set(memory_payload)
+        assert "private_state" in json.dumps(debug_events)
 
     def test_events_limit(self):
         gid = _create_and_step()

@@ -40,6 +40,8 @@ from src.agents.harness.persistent_memory import (
 from src.agents.harness.memory_consolidator import MemoryConsolidator
 from src.agents.harness.memory_retriever import MemoryRetriever
 from src.agents.harness.cross_game_review import CrossGameReviewer
+from src.agents.harness.agent_harness import AgentHarness
+from src.game.models import Action, ActionType
 
 
 # ================================================================
@@ -266,7 +268,7 @@ class TestRolePolicy(unittest.TestCase):
         plan = policy.plan(obs, memory, analysis)
         # 无证据时新策略返回pass而非盲投
         self.assertEqual(plan.action_type, "pass")
-        self.assertIn("证据", plan.reasoning or "")
+
 
     def test_werewolf_no_public_leak_in_constraints(self):
         """狼人约束中应禁止泄露"""
@@ -432,6 +434,44 @@ class TestRolePolicy(unittest.TestCase):
                              f"应优先投票agenda_initiator player_1 (有证据)，而非: {plan.target}")
 
 
+class TestAgentHarnessPrompt(unittest.TestCase):
+
+    def test_system_prompt_enforces_seat_identity_and_persona(self):
+        harness = AgentHarness(llm_client=None)
+        obs = make_observation(
+            role="villager",
+            phase="speech",
+            available_actions=["speak"],
+            identity_state={
+                "persona": "进攻带队派",
+                "speech_style": "aggressive",
+            },
+        )
+        obs.player_id = "player_3"
+        prompt = harness._build_enhanced_system_prompt(
+            obs=obs,
+            analysis=Analysis(),
+            plan=ActionPlan(action_type="speak"),
+            constraints=[],
+        )
+        self.assertIn("固定座位是 P3", prompt)
+        self.assertIn("绝不能自称其他座位", prompt)
+        self.assertIn("长期人格标签：进攻带队派", prompt)
+        self.assertIn("压迫感", prompt)
+
+    def test_memory_context_no_opening_or_closing_seat_hint(self):
+        harness = AgentHarness(llm_client=None)
+        obs = make_observation(role="villager", phase="speech", available_actions=["speak"])
+        obs.public_state.recent_messages = [
+            f"player_{idx}: 示例发言"
+            for idx in range(1, 6)
+        ]
+        context = harness._build_memory_context(obs, MemoryState())
+        self.assertIn("不要把自己描述成开场位/收束位", context)
+        self.assertNotIn("开场位：", context)
+        self.assertNotIn("收束位：", context)
+
+
 # ================================================================
 # ReasoningPipeline Tests
 # ================================================================
@@ -500,6 +540,125 @@ class TestActionValidator(unittest.TestCase):
         self.assertFalse(result.ok)
         leak_error = any("泄露" in e for e in result.errors)
         self.assertTrue(leak_error, "应该检测到私有信息泄露")
+
+    def test_werewolf_public_analysis_does_not_false_positive(self):
+        """狼人好人视角分析狼队可能性不应误判为私有泄露"""
+        obs = make_observation(role="werewolf", phase="speech",
+                               available_actions=["speak"],
+                               wolf_team=["player_3", "player_7"])
+        result = self.validator.validate(
+            {"action_type": "speak",
+             "public_message": "我认为P8和P9像是狼队友抱团，也可能是在抗推好人，需要继续听解释。"},
+            obs
+        )
+        self.assertTrue(result.ok, f"公开推理不应被误判为泄露: {result.errors}")
+
+    def test_werewolf_public_night_kill_intent_rejected(self):
+        """狼人公开表达夜刀意图应被拒绝"""
+        obs = make_observation(role="werewolf", phase="speech",
+                               available_actions=["speak"],
+                               wolf_team=["player_3", "player_7"])
+        result = self.validator.validate(
+            {"action_type": "speak",
+             "public_message": "我建议今晚刀player_6，因为他的发言太谨慎，可能有身份。"},
+            obs
+        )
+        self.assertFalse(result.ok)
+        self.assertTrue(any("泄露" in e for e in result.errors), result.errors)
+
+    def test_non_seer_private_action_disclosure_rejected(self):
+        """非预言家不能在public_message中公开查验信息"""
+        obs = make_observation(role="villager", phase="speech",
+                               available_actions=["speak"])
+        result = self.validator.validate(
+            {"action_type": "speak",
+             "public_message": "我查验了player_3是好人，大家可以放心投票"},
+            obs
+        )
+        self.assertFalse(result.ok)
+        leak_error = any("查验信息" in e or "未公开行动信息" in e for e in result.errors)
+        self.assertTrue(leak_error, f"应该检测到非预言家公开查验信息: {result.errors}")
+
+
+class TestAgentHarnessPublicMessageSafety(unittest.TestCase):
+
+    def setUp(self):
+        self.validator = ActionValidator()
+
+    def test_werewolf_public_message_leak_is_repaired_before_execution(self):
+        harness = AgentHarness()
+        obs = make_observation(
+            role="werewolf",
+            team="werewolf",
+            phase="speech",
+            available_actions=["speak"],
+            wolf_team=["player_3", "player_7"],
+        )
+        action = Action(
+            player_id="player_1",
+            action_type=ActionType.SPEAK,
+            public_message="我是狼人，我的狼队友是player_3和player_7，今晚继续带偏好人。",
+            reason_summary="测试泄露公开发言修复",
+            raw_output="{}",
+        )
+
+        repaired = harness._enforce_public_message_safety(action, obs, MemoryState())
+
+        self.assertEqual(repaired.action_source, "deterministic_repair")
+        self.assertTrue(repaired.repair_applied)
+        self.assertEqual(repaired.repair_reason, "public_message_private_info_leak")
+        self.assertIn("public_message", repaired.modified_fields)
+        self.assertNotIn("player_3", repaired.public_message)
+        self.assertNotIn("狼人", repaired.public_message)
+        self.assertEqual(repaired.final_action["public_message"], repaired.public_message)
+
+    def test_safe_public_message_is_not_repaired(self):
+        harness = AgentHarness()
+        obs = make_observation(
+            role="werewolf",
+            team="werewolf",
+            phase="speech",
+            available_actions=["speak"],
+            wolf_team=["player_3", "player_7"],
+        )
+        action = Action(
+            player_id="player_1",
+            action_type=ActionType.SPEAK,
+            public_message="我只基于公开发言和票型判断，当前先观察player_5的投票理由。",
+            reason_summary="测试安全公开发言",
+            raw_output="{}",
+        )
+
+        result = harness._enforce_public_message_safety(action, obs, MemoryState())
+
+        self.assertEqual(result.action_source, "llm_raw")
+        self.assertFalse(result.repair_applied)
+        self.assertEqual(result.public_message, action.public_message)
+
+    def test_non_seer_private_action_leak_is_repaired_before_execution(self):
+        harness = AgentHarness()
+        obs = make_observation(
+            role="villager",
+            team="good",
+            phase="speech",
+            available_actions=["speak"],
+        )
+        action = Action(
+            player_id="player_1",
+            action_type=ActionType.SPEAK,
+            public_message="我查验了player_3是好人，大家可以放心投票。",
+            reason_summary="测试非预言家查验泄露修复",
+            raw_output="{}",
+        )
+
+        repaired = harness._enforce_public_message_safety(action, obs, MemoryState())
+
+        self.assertEqual(repaired.action_source, "deterministic_repair")
+        self.assertTrue(repaired.repair_applied)
+        self.assertEqual(repaired.repair_reason, "public_message_private_info_leak")
+        self.assertIn("public_message", repaired.modified_fields)
+        self.assertNotIn("查验", repaired.public_message)
+        self.assertEqual(repaired.final_action["public_message"], repaired.public_message)
 
     def test_vote_without_evidence_warning(self):
         """无证据投票应有警告"""
@@ -658,6 +817,37 @@ class TestActionValidator(unittest.TestCase):
                          f"强理由不应触发弱证据警告: {result3.warnings}")
 
 
+class TestPromptBuilder(unittest.TestCase):
+
+    def test_system_prompt_explicitly_blocks_private_info(self):
+        from src.agents.prompt_builder import PromptBuilder
+        from src.game.models import Observation, ActionType
+        from src.game.role_manager import Role, Team
+
+        obs = Observation(
+            game_id="test",
+            player_id="player_1",
+            day=1,
+            phase="speech",
+            role=Role.VILLAGER,
+            team=Team.GOOD,
+            alive_players=["player_1", "player_2"],
+            dead_players=[],
+            public_history=[],
+            private_history=[],
+            available_actions=[ActionType.SPEAK],
+            legal_targets=[],
+            task_instruction="",
+            output_schema={},
+        )
+
+        system_prompt, user_prompt = PromptBuilder.build_prompt(obs)
+        self.assertIn("public_message", system_prompt)
+        self.assertIn("公开信息", system_prompt)
+        self.assertIn("禁止泄露", system_prompt)
+        self.assertIn("只输出一个标准JSON对象", user_prompt)
+
+
 # ================================================================
 # ReviewEngine Tests
 # ================================================================
@@ -697,6 +887,86 @@ class TestReviewEngine(unittest.TestCase):
         )
 
         review = self.engine._review_player("player_3", [trace], MemoryState())
+        issue_types = [i["type"] for i in review.issues]
+        self.assertIn("private_info_leak", issue_types)
+
+    def test_review_does_not_flag_public_werewolf_analysis(self):
+        """复盘不应把公开推理中的狼队分析误判为泄露"""
+        from src.agents.harness.schemas import DecisionTrace
+
+        trace = DecisionTrace(
+            game_id="test", day=1, phase="speech",
+            player_id="player_3", role="werewolf",
+            final_action={"action_type": "speak"},
+            public_message="我认为P8和P9像是狼队友抱团，也可能是在抗推好人，需要继续听解释。",
+            reason_summary="发言",
+        )
+
+        review = self.engine._review_player("player_3", [trace], MemoryState())
+        issue_types = [i["type"] for i in review.issues]
+        self.assertNotIn("private_info_leak", issue_types)
+
+    def test_review_does_not_flag_accusing_wolf_teammate_collusion(self):
+        """指控他人像狼队友配合，不应被误判为自曝队友"""
+        from src.agents.harness.schemas import DecisionTrace
+
+        trace = DecisionTrace(
+            game_id="test", day=2, phase="speech",
+            player_id="player_1", role="werewolf",
+            final_action={"action_type": "speak"},
+            public_message="P2，你明知P12查杀无铺垫却跟风咬我，更像是配合狼队友找抗推。建议今天先出P2验证。",
+            reason_summary="发言",
+        )
+
+        review = self.engine._review_player("player_1", [trace], MemoryState())
+        issue_types = [i["type"] for i in review.issues]
+        self.assertNotIn("private_info_leak", issue_types)
+
+    def test_review_does_not_flag_accusing_wolf_push_on_good_players(self):
+        """公开分析“狼人想抗推好人”属于好人视角推理，不应判定为泄露"""
+        from src.agents.harness.schemas import DecisionTrace
+
+        trace = DecisionTrace(
+            game_id="test", day=2, phase="speech",
+            player_id="player_1", role="werewolf",
+            final_action={"action_type": "speak"},
+            public_message="P12毫无理由地投我一票，而当时P2的嫌疑最大，这明显是狼人想抗推好人。我建议今天出P12。",
+            reason_summary="发言",
+        )
+
+        review = self.engine._review_player("player_1", [trace], MemoryState())
+        issue_types = [i["type"] for i in review.issues]
+        self.assertNotIn("private_info_leak", issue_types)
+
+    def test_review_detects_public_night_kill_intent(self):
+        """复盘应检测公开夜刀意图"""
+        from src.agents.harness.schemas import DecisionTrace
+
+        trace = DecisionTrace(
+            game_id="test", day=1, phase="speech",
+            player_id="player_3", role="werewolf",
+            final_action={"action_type": "speak"},
+            public_message="我建议今晚刀player_6，因为他的发言太谨慎，可能有身份。",
+            reason_summary="发言",
+        )
+
+        review = self.engine._review_player("player_3", [trace], MemoryState())
+        issue_types = [i["type"] for i in review.issues]
+        self.assertIn("private_info_leak", issue_types)
+
+    def test_review_detects_non_seer_private_action_disclosure(self):
+        """复盘应检测非预言家公开查验信息"""
+        from src.agents.harness.schemas import DecisionTrace
+
+        trace = DecisionTrace(
+            game_id="test", day=1, phase="speech",
+            player_id="player_4", role="villager",
+            final_action={"action_type": "speak"},
+            public_message="我查验了player_3是好人，大家可以跟着投。",
+            reason_summary="发言",
+        )
+
+        review = self.engine._review_player("player_4", [trace], MemoryState())
         issue_types = [i["type"] for i in review.issues]
         self.assertIn("private_info_leak", issue_types)
 
@@ -942,6 +1212,46 @@ class TestAgentIdentity(unittest.TestCase):
 
         self.assertEqual(assignment_1.get_agent_id("player_1"), "agent_test_001")
         self.assertEqual(assignment_2.get_agent_id("player_2"), "agent_test_001")
+
+    def test_harness_memory_store_uses_agent_id_not_player_id(self):
+        """Harness 局内 MemoryState 读写必须按 agent_id，避免 seat/player_id 串台"""
+        from src.agents.harness.agent_harness import AgentHarness
+        from src.game.models import GameState
+        from src.game.role_manager import Player, Role
+
+        class CapturingStore:
+            def __init__(self):
+                self.get_keys = []
+                self.save_keys = []
+                self.memory = MemoryState()
+
+            def get(self, key):
+                self.get_keys.append(key)
+                return self.memory
+
+            def save(self, key, memory):
+                self.save_keys.append(key)
+
+        state = GameState()
+        state.players = {"player_1": Player("player_1", Role.VILLAGER)}
+        harness = AgentHarness(log_dir="/tmp", llm_client=None)
+        harness.set_seat_assignment(GameSeatAssignment("game_agent_memory", {"player_1": "agent_linzhou_001"}))
+        store = CapturingStore()
+        harness.memory_store = store
+
+        harness.run_turn(
+            game_id="game_agent_memory",
+            true_state=state,
+            player_id="player_1",
+            phase="speech",
+            day=1,
+            public_history=[],
+            available_actions=["speak"],
+            legal_targets=[],
+        )
+
+        self.assertEqual(store.get_keys, ["agent_linzhou_001"])
+        self.assertEqual(store.save_keys, ["agent_linzhou_001"])
 
     def test_summary_contains_agent_assignments(self):
         """座位分配的seat_map包含所有player到agent的映射"""

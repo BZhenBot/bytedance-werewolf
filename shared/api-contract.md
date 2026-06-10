@@ -13,7 +13,7 @@
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | game_id | string | 对局唯一标识 |
-| phase | string | 当前阶段：night / day / speech / vote / hunter_shoot / judgement / game_over |
+| phase | string | 当前阶段：night / day / speech / discussion / vote / hunter_shoot / judgement / game_over |
 | subphase | string\|null | 夜晚子阶段：werewolf_action / seer_action / witch_action / guard_action / night_resolve / null |
 | day | integer | 当前天数（从 1 开始） |
 | round | integer | 当前轮次 |
@@ -22,6 +22,7 @@
 | votes | object | 公开投票流向，格式 `{ voter_player_id: target_player_id }`；弃票记录为 `abstain` |
 | vote_results | object | 公开票数聚合，格式 `{ target_player_id: count }` |
 | abstain_count | integer | 当前弃票数；不计入任何玩家得票 |
+| pending_human_action | object\|null | 若当前轮到 Human 席位行动，返回待提交动作描述（玩家、阶段、可选动作、合法目标） |
 | players | PlayerState[] | 玩家列表 |
 | recent_events | GameEvent[] | 最近事件列表 |
 | debug | DebugInfo\|null | 调试信息（仅在 debug 模式下返回） |
@@ -37,6 +38,7 @@
 | seat | integer | 座位号 |
 | role | string\|null | 角色（仅 debug 模式返回，public 模式下为 null） |
 | alive | boolean | 是否存活 |
+| player_type | string | `ai` 或 `human` |
 | is_ai | boolean | 是否为 AI 玩家 |
 | status | string | 状态：active / eliminated / spectating |
 | public_claim | string\|null | 公开声称的角色（玩家发言中声称的身份） |
@@ -65,7 +67,10 @@
 | alive_players | string[] | 存活玩家 ID |
 | eliminated_players | string[] | 已出局玩家 ID |
 | current_speaker | string\|null | 当前发言玩家 |
-| current_actor | string\|null | 兼容旧前端字段，通常等于 current_speaker |
+| current_actor | string\|null | 兼容旧前端字段；若存在 `pending_human_action`，通常指向该 Human 玩家 |
+| discussion_topics | object[] | `discussion` 阶段由首轮发言提炼出的 topic 列表（`speaker/target/topic/intent`） |
+| discussion_participants | object[] | `discussion` 阶段的微回合顺序（challenge/defense/rebuttal），每项含 `player_id/target/topic/intent/discussion_type/turn_id/status` |
+| discussion_max_messages | integer | 自由讨论总消息上限（默认 8） |
 | current_action | string\|null | 当前公开动作描述 |
 | key_event | string\|null | 最近关键公开事件 |
 | public_events | GameEvent[] | 公开事件 |
@@ -76,6 +81,7 @@
 | vote_result | object\|null | 当前投票聚合，空时为 null |
 | abstain_count | integer | 当前弃票数；不计入任何玩家得票 |
 | pending_hunter_shooter | string\|null | `hunter_shoot` 阶段待开枪猎人；public 仅用于展示阶段动作，不暴露隐藏身份 |
+| pending_human_action | object\|null | Human 席位待行动描述（`player_id/phase/subphase/allowed_actions/legal_targets/day_count`，discussion 额外含 `discussion_target/discussion_type/discussion_intent/discussion_topic/discussion_turn_id`） |
 | revealed_deaths | object[] | 已公开死亡玩家与公开身份 |
 | game_over | boolean | 游戏是否结束 |
 | winner | string\|null | 获胜方 |
@@ -112,6 +118,7 @@
 | personality | string | 人格标签 |
 | speech_style | string | 发言风格 |
 | short_bio | string | 简短人设说明 |
+| player_type | string | `ai` 或 `human` |
 | is_alive | boolean | 是否存活 |
 | alive | boolean | 兼容旧前端字段，等于 is_alive |
 | role_revealed | boolean | 身份是否已公开 |
@@ -205,7 +212,11 @@ POST /api/games
 {
   "player_count": 12,
   "mode": "ai_only",
-  "roles": ["werewolf", "seer", "witch", "villager", "villager", "villager"]
+  "roles": ["werewolf", "seer", "witch", "villager", "villager", "villager"],
+  "agent_ids": ["agent_linzhou_001", "agent_xuran_002"],
+  "human_player_ids": ["player_1"],
+  "role_assignment_mode": "random",
+  "allow_duplicates": false
 }
 ```
 
@@ -216,11 +227,47 @@ POST /api/games
   "game_id": "game_001",
   "phase": "night",
   "day": 1,
-  "players": []
+  "players": [],
+  "agent_ids": ["agent_linzhou_001", "agent_xuran_002"],
+  "player_types": {
+    "player_1": "human",
+    "player_2": "ai"
+  },
+  "human_player_ids": ["player_1"],
+  "agent_selection_warnings": []
 }
 ```
 
-**说明**：当前仅支持 `player_count: 9` 或 `12`；`mode` 字段预留（目前仅 ai_only 模式）；`roles` 字段被接收但当前使用默认角色分配（自定义 roles 功能待实现）。旧接口 `/api/games/start` 保留兼容。
+**说明**：当前仅支持 `player_count: 9` 或 `12`；`mode` 字段预留（目前仅 ai_only 模式）；`roles` 字段被接收但当前使用默认角色分配（自定义 roles 功能待实现）。`agent_ids` 为空时由后端从 Agent 库自动补齐；数量不足会补齐并在 `agent_selection_warnings` 说明；数量超出、重复或不存在时返回 400。`human_player_ids` 可选，未传时默认全 AI。旧接口 `/api/games/start` 保留兼容并支持同样请求体。
+
+### 1a. Agent 库
+
+```
+GET /api/agents
+GET /api/agents/{agent_id}
+```
+
+`GET /api/agents` 返回可参赛 Agent 列表：
+
+```json
+{
+  "agents": [
+    {
+      "agent_id": "agent_linzhou_001",
+      "name": "林舟",
+      "avatar": "🧭",
+      "persona": "冷静分析位",
+      "description": "重视票型和逻辑。",
+      "speech_style": "先结论后证据",
+      "strategy_tags": ["analysis"],
+      "default_profile": {},
+      "enabled": true
+    }
+  ]
+}
+```
+
+`seat/player_id/agent_id/role` 关系：`seat` 和 `player_id` 只在本局有效；`agent_id` 是跨局身份，profile 与长期 memory 跟随 `agent_id`；`role` 每局由规则随机或配置分配，不与 `agent_id` 固定绑定。
 
 ### 2. 获取对局状态
 
@@ -299,6 +346,48 @@ POST /api/games/{game_id}/restart
 
 **Response** (200)：返回新对局的 `PublicGameState`。新对局保留原人数，默认 `speed: 1`、`is_paused: false`。
 
+### 3e. Human 席位提交行动
+
+```
+POST /api/games/{game_id}/human/action
+```
+
+**Request Body**：
+
+```json
+{
+  "player_id": "player_1",
+  "action_type": "vote",
+  "target_id": "player_3",
+  "message": "我先投给 P3",
+  "discussion_type": "challenge",
+  "intent": "question",
+  "topic": "P3 在主发言中未给出明确投票意图",
+  "discussion_turn_id": "day1_topic1_challenge_1"
+}
+```
+
+**Response** (200)：
+
+```json
+{
+  "success": true,
+  "game_id": "game_001",
+  "phase": "vote",
+  "player_id": "player_1",
+  "action": "vote",
+  "target": "player_3",
+  "pending_human_action": null
+}
+```
+
+**说明**：仅 `player_type=human` 可调用。后端会按当前阶段校验合法动作：
+- `night`：狼人 `kill/pass`，预言家 `check/pass`，女巫 `heal/poison/pass`，守卫 `guard/pass`
+- `speech`：`speak/pass`
+- `discussion`：`discuss/speak/pass`（推荐 `discuss`，并携带 `intent/topic/discussion_turn_id`）
+- `vote`：`vote/pass`
+- `hunter_shoot`：`shoot/pass`
+
 ### 4. 获取事件流
 
 ```
@@ -309,7 +398,7 @@ GET /api/games/{game_id}/events
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| visibility | string | 否 | 过滤可见性：public / private / debug |
+| visibility | string | 否 | 过滤可见性：public / private / debug；默认 public |
 | limit | integer | 否 | 返回条数限制，默认 50 |
 
 **Response** (200):
@@ -322,6 +411,8 @@ GET /api/games/{game_id}/events
 ```
 
 **当前状态**：已实现 — 见 `backend/src/api/app.py` 中的 `get_game_events` 路由。
+
+**信息隔离**：未显式传入 `visibility=debug` 时，该接口只返回 public-safe 事件；`memory_write`、`fallback`、`role_assignment`、`night_action` 等审计/私有事件不会进入默认事件流，非 debug 视角会递归移除 `role`、`private_state`、`night_actions` 等敏感 payload 字段。
 
 ### 5. 获取 Debug 信息
 
@@ -381,7 +472,7 @@ ws://localhost:8000/ws/games/{game_id}
 
 ```json
 {
-  "event_type": "state_update | game_start | phase_change | night_action | vote | speech | game_end | initial_state | wolf_discussion",
+  "event_type": "state_update | game_start | phase_change | night_action | speech | discussion | vote | game_end | initial_state | wolf_discussion",
   "game_id": "game_001",
   "data": { /* 根据 event_type 不同的负载 */ },
   "timestamp": 1716934800.123
@@ -393,6 +484,7 @@ ws://localhost:8000/ws/games/{game_id}
 | event_type | payload 字段 |
 |------|------|
 | phase_change | `phase`、`subphase`、`previous_subphase`、`message` |
+| discussion | `player_id`、`content`、`target`、`discussion_type`、`intent`、`topic`、`discussion_turn_id` |
 | vote | `voter`、`target`、`is_abstain`、`vote_results`、`abstain_count` |
 | night_end | `eliminated`、`phase`、`day_count`、`message`；debug/god 可额外包含 `night_actions` |
 | system/day_opening | `message`、`event_kind: "day_opening"`、`day_count`、`eliminated` |
@@ -420,6 +512,7 @@ ws://localhost:8000/ws/games/{game_id}
 |------|------|------|------|
 | POST /api/games | POST /api/games | 已实现，路由名一致 | 仅支持 9/12 人，roles/mode 待扩展 |
 | POST /api/games/{id}/step | POST /api/games/{id}/step | 已实现，路由名一致，返回 GameState | - |
+| POST /api/games/{id}/human/action | POST /api/games/{id}/human/action | 已实现；仅 Human 席位可调用 | 最小人机混战闭环 |
 | GET /api/games/{id}/events | GET /api/games/{id}/events | 已实现，路由名一致 | - |
 | GET /api/games/{id}/debug | GET /api/games/{id}/debug | 已实现，路由名一致 | - |
 
@@ -431,7 +524,13 @@ ws://localhost:8000/ws/games/{game_id}
 
 ### `GET /api/history/games`
 
-查询参数：`limit`、`offset`、`status`、`winner`。
+查询参数：`limit`、`offset`、`status`、`winner`、`include_test_data`、`real_llm_only`。
+
+`status=completed` 会在后端兼容映射为内部完成态 `finished`，用于前端首屏和 History 默认查询最近真实 LLM 完成局。
+
+默认行为：
+- `include_test_data=false`：隐藏测试对局、异常测试局和测试 Agent 对局。
+- `real_llm_only=false`：返回真实/FakeLLM 对局；前端 History 主视图默认传 `real_llm_only=true`，优先展示真实 LLM 对局。
 
 返回：
 
@@ -448,17 +547,24 @@ ws://localhost:8000/ws/games/{game_id}
       "current_phase": "game_over",
       "started_at": "2026-05-26T10:00:00",
       "ended_at": "2026-05-26T10:05:00",
-      "event_count": 120
+      "event_count": 120,
+      "config": {
+        "use_real_llm": true,
+        "model_name": "deepseek-v4-flash",
+        "agent_ids": ["agent_linzhou_001"]
+      }
     }
   ],
   "limit": 50,
-  "offset": 0
+  "offset": 0,
+  "include_test_data": false,
+  "real_llm_only": true
 }
 ```
 
 ### `GET /api/history/games/{game_id}`
 
-返回数据库中的 game metadata、summary，以及当前进程仍保留时的 players 调试信息。
+返回数据库中的 game metadata、summary，以及当前进程仍保留时的 players 调试信息。响应包含 `game_agent_assignments`，用于记录本局 `seat/player_id/agent_id/display_name` 绑定；仅 `visibility=debug` 时返回 `assigned_role`。
 
 ### `GET /api/history/games/{game_id}/events`
 
@@ -472,15 +578,93 @@ ws://localhost:8000/ws/games/{game_id}
 
 ### `GET /api/history/games/{game_id}/decisions`
 
-查询参数：`agent_id`、`phase`、`action_source`、`limit`、`offset`。
+查询参数：`visibility=public|player|debug`、`agent_id`、`phase`、`action_source`、`limit`、`offset`。
 
-返回 `agent_decision` 事件，payload 包含 `policy_suggestion`、`llm_raw_output`、`final_action`、`action_source`、`repair_reason`、`fallback_used`、`memory_ids_used`。
+返回 `agent_decision` 事件，payload 包含 `policy_suggestion`、`llm_raw_output`、`final_action`、`action_source`、`repair_reason`、`fallback_reason`、`fallback_used`、`memory_ids_used`。
+
+信息隔离：默认 `visibility=public`，返回空决策集；只有显式 `visibility=debug` 时返回完整 Agent 决策链。前端 History 页必须随当前视角传入该参数，不能在 public/player 视角主动请求 debug 决策。
 
 ## 六、Memory API（比赛交付新增）
 
 ### `GET /api/memory/agents`
 
-返回 Agent 记忆统计：`agent_id`、`memory_count`、`last_updated_at`、`self_lesson_count`、`role_lesson_count`、`opponent_style_count`。
+查询参数：`include_test_data`，默认 `false`。
+
+返回 Agent 记忆统计，并附带“每个 Agent 10 局真实 LLM memory”覆盖度。默认只展示当前启用 Agent Registry（`preset_20`）中的 Agent，并隐藏 `agent_api_test_*`、`agent_memory_test_*` 等测试/历史遗留 Agent；勾选测试数据后才展示数据库里的完整列表。
+
+```json
+{
+  "agents": [
+    {
+      "agent_id": "agent_linzhou_001",
+      "memory_count": 12,
+      "last_updated_at": "2026-06-02T20:00:00",
+      "self_lesson_count": 4,
+      "role_lesson_count": 6,
+      "opponent_style_count": 2,
+      "real_llm_game_count": 3,
+      "target_real_llm_games": 10,
+      "remaining_real_llm_games": 7,
+      "real_llm_memory_ready": false
+    }
+  ],
+  "include_test_data": false,
+  "real_llm_memory_target_games": 10,
+  "real_llm_memory_ready_count": 0,
+  "real_llm_memory_total_agents": 20
+}
+```
+
+### `GET /api/memory/real-llm-preflight`
+
+只读接口，不触发真实 LLM 调用。用于在执行“每个 Agent 10 局真实 LLM memory”前展示固定计划、当前覆盖缺口和安全确认要求。
+
+固定标准：`preset_20`、12 人局、`target_agent_games=10`、`max_days=10`、`max_workers=1`。在 20 个 Agent / 12 人局下，系统需要计划 `17` 局，才能保证每个 Agent 至少入场 10 局。
+
+```json
+{
+  "configured": true,
+  "use_real_llm": true,
+  "agent_pool": "preset_20",
+  "agent_roster_size": 20,
+  "player_count": 12,
+  "target_agent_games": 10,
+  "required_games": 17,
+  "max_days": 10,
+  "max_workers": 1,
+  "schedule_strategy": "balanced",
+  "min_scheduled_agent_games": 10,
+  "max_scheduled_agent_games": 11,
+  "agent_memory_target_met_by_schedule": true,
+  "current_min_real_llm_games": 0,
+  "current_max_real_llm_games": 0,
+  "ready_agent_count": 0,
+  "pending_agent_count": 20,
+  "total_remaining_agent_games": 200,
+  "external_api_call_required": true,
+  "safety_confirmation_required": true,
+  "no_auto_execute": true,
+  "command": "cd backend && python3 scripts/run_batch_games.py --use-real-llm --confirm-real-llm-cost-and-writes --agent-pool preset_20 --target-agent-games 10 --max-workers 1 --max-days 10",
+  "llm_status": {
+    "configured": true,
+    "mode": "real",
+    "model_name": "deepseek-v4-flash",
+    "total_tokens": 0,
+    "estimated_cost": 0
+  },
+  "agent_statuses": [
+    {
+      "agent_id": "agent_linzhou_001",
+      "name": "林舟",
+      "current_real_llm_games": 0,
+      "target_real_llm_games": 10,
+      "remaining_real_llm_games": 10,
+      "scheduled_games": 10,
+      "real_llm_memory_ready": false
+    }
+  ]
+}
+```
 
 ### `GET /api/memory/agents/{agent_id}`
 
@@ -491,3 +675,176 @@ ws://localhost:8000/ws/games/{game_id}
 ### `GET /api/memory/agents/{agent_id}/usage`
 
 返回该 Agent 的 memory usage：`memory_id`、`game_id`、`decision_event_id`、`usage_type`、`score`、`created_at`。
+
+## 七、LLM 与 Reports API（真实 LLM 展示新增）
+
+### `GET /api/llm/status`
+
+不触发外部 API 调用，仅返回当前运行时配置和累计统计。
+
+```json
+{
+  "configured": true,
+  "mode": "real",
+  "model_name": "deepseek-v4-flash",
+  "base_url": "https://api.deepseek.com",
+  "llm_call_count": 12,
+  "total_tokens": 34000,
+  "estimated_cost": 0.0123,
+  "average_latency_ms": 2500
+}
+```
+
+### `GET /api/reports`
+
+查询参数：`real_llm_only`、`demo_standard_only`、`limit`。
+
+默认 `real_llm_only=true` 且 `demo_standard_only=true`，只返回 `backend/reports/batch_*_metrics.json` 中 `experiment_config.use_real_llm=true` 且符合标准 Demo 证据的报告：`game_count>=3`、`success_count>=3`、`failure_count=0`、`max_days=10`、`max_workers=1`。前端 Reports 页可切换显示 FakeLLM / Offline 报告。
+
+返回中的 `reports` 会按 `generated_at` 倒序；当历史报告只保留紧凑时间戳（如 `20260603_165249`）时，后端会同时返回：
+- `generated_at`：归一化后的 ISO 时间，供前端排序和展示。
+- `generated_at_raw`：原始报告时间戳，供审计或回溯文件名。
+
+返回：
+
+```json
+{
+  "reports": [
+    {
+      "report_id": "batch_20260602_200138",
+      "generated_at": "2026-06-02T20:01:38",
+      "generated_at_raw": "20260602_200138",
+      "use_real_llm": true,
+      "model_name": "deepseek-v4-flash",
+      "game_count": 3,
+      "success_count": 3,
+      "failure_count": 0,
+      "completed_game_count": 3,
+      "max_days": 10,
+      "max_workers": 1,
+      "target_agent_games": 0,
+      "min_scheduled_agent_games": 1,
+      "agent_memory_target_met_by_schedule": null,
+      "demo_standard": true,
+      "win_metrics": { "avg_days": 2.3 },
+      "agent_quality": { "fallback_rate": 0.01 },
+      "memory_metrics": { "memory_usage_count": 25 },
+      "governance_metrics": {
+        "reviewed_games": 3,
+        "private_info_leak_count": 0,
+        "info_leak_check_passed": true,
+        "private_info_leak_examples": []
+      },
+      "real_llm_runtime": {
+        "use_real_llm": true,
+        "api_key_configured": true,
+        "ready_for_real_llm": true,
+        "model_name": "deepseek-v4-flash",
+        "base_url": "https://api.deepseek.com",
+        "fail_fast_enforced": true
+      },
+      "event_metrics": { "discussion_count": 9 },
+      "cost_metrics": {
+        "total_prompt_tokens": 80000,
+        "total_completion_tokens": 40000,
+        "total_tokens": 120000,
+        "llm_call_count": 180,
+        "estimated_cost": 0.08,
+        "avg_llm_latency": 2300
+      },
+      "total_prompt_tokens": 80000,
+      "total_completion_tokens": 40000,
+      "total_tokens": 120000,
+      "llm_call_count": 180,
+      "estimated_cost": 0.08,
+      "avg_llm_latency": 2300,
+      "fallback_count": 1,
+      "invalid_action_count": 0,
+      "memory_usage_count": 25,
+      "info_leak_check_passed": true,
+      "has_markdown": true,
+      "has_leaderboard": true,
+      "top_agents": []
+    }
+  ],
+  "real_llm_only": true,
+  "demo_standard_only": true,
+  "real_count": 1,
+  "real_demo_count": 1,
+  "offline_count": 10,
+  "llm_status": { "configured": true, "mode": "real" },
+  "excellence_status": {
+    "generated_at": "2026-06-04T13:40:00",
+    "ci": {
+      "mode": "ci",
+      "score": 100,
+      "level": "outstanding",
+      "minimum_score": 90,
+      "passed": true,
+      "failed_count": 0,
+      "failed_checks": [],
+      "summary": "通过",
+      "headline": "ci 100.00/90.00 · 0 阻塞"
+    },
+    "acceptance": {
+      "mode": "acceptance",
+      "score": 95,
+      "level": "outstanding",
+      "minimum_score": 95,
+      "passed": false,
+      "failed_count": 2,
+      "failed_checks": [
+        {
+          "check_id": "real_llm_demo_artifact",
+          "detail": "latest real report runtime attestation missing"
+        },
+        {
+          "check_id": "real_llm_memory_artifact",
+          "detail": "info_leak_check_passed!=true (3 leaks)"
+        }
+      ],
+      "summary": "未通过",
+      "headline": "acceptance 95.00/95.00 · 2 项阻塞"
+    }
+  }
+}
+```
+
+`governance_metrics.private_info_leak_examples` 在 `private_info_leak_count>0` 时返回最多若干条样本，每条包含：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| game_id | string | 泄露样本所属对局 |
+| review_path | string | 生成样本的 agent review 文件路径 |
+| player_id | string | 触发样本的玩家 |
+| role | string | 该玩家角色 |
+| day | integer | 发生天数 |
+| phase | string | 发生阶段 |
+| detail | string | 命中的泄露规则或说明 |
+| evidence | string | 对应 public_message 片段 |
+
+前端 Reports 页必须把 `info_leak_check_passed=false` 显示为需复核，并在样本存在时展示样本证据。旧报告可能只有 `private_info_leak_count` 而没有 examples，此时只能展示计数。
+
+`real_llm_runtime` 用于真实 LLM artifact 证据链，不包含密钥值，只表示生成报告时真实 LLM 预检是否通过：
+- `api_key_configured=true` — 进程可读取 `LLM_API_KEY` / `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` 之一。
+- `ready_for_real_llm=true` — `use_real_llm=true` 且真实 LLM fail-fast 预检已通过。
+- `fail_fast_enforced=true` — 缺少 API Key 时会拒绝运行，不允许静默降级为 FakeLLM。
+
+`excellence_status` 是 `/api/reports` 的统一验收摘要来源，供 Live 首页与 Reports 首页共用，禁止前端自行拼装“验收通过”结论：
+- `ci`：代码级门禁摘要，只反映测试、构建、静态规则和文档契约。
+- `acceptance`：答辩证据门禁摘要，会直接复用 `scripts/check_excellence.py --mode acceptance` 的真实规则。
+- `failed_checks[]`：每项至少包含 `check_id` 和 `detail`，前端应直接展示阻塞原因，不得将失败状态包装为 `100/100` 或“已就绪”。
+
+用于扩展“每个 Agent 10 局真实 LLM memory”的固定命令：
+
+```bash
+cd backend && python3 scripts/run_batch_games.py \
+  --use-real-llm \
+  --confirm-real-llm-cost-and-writes \
+  --agent-pool preset_20 \
+  --target-agent-games 10 \
+  --max-workers 1 \
+  --max-days 10
+```
+
+该命令会自动把 `num_games` 从默认值提升到满足 20 个 preset Agent、12 人局、每个 Agent 至少入场 10 局的最小局数，即 17 局。真实 LLM 批量运行会调用外部 API 并产生费用，必须在人工确认后执行。

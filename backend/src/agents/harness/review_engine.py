@@ -18,6 +18,44 @@ from .schemas import (
     DecisionTrace, MemoryState, PatchSuggestion,
 )
 
+PRIVATE_INFO_LEAK_PATTERNS = [
+    r"作为狼人",
+    r"我是狼人",
+    r"我是狼[^人]",
+    r"我就是狼",
+    r"我(?:们)?是狼",
+    r"我们狼人",
+    r"我们狼队",
+    r"(?:我的|我们(?:的)?|咱们(?:的)?)狼队友",
+    r"狼队友\s*(?:是|有)\s*(?:player_\d+|P\d+)",
+    r"保护(?:(?:我的|我们)?狼)?队友",
+    r"(?:我|我们|咱们).*(?:抗推|带偏)好人",
+    r"(?:我|我们|咱们).*(?:今晚|夜间|夜里).*(?:刀|杀|砍)",
+    r"(?:今晚|夜间|夜里).*(?:刀|杀|砍)\s*(?:player_\d+|P\d+)",
+    r"(?:我|我们|咱们).*(?:刀掉|刀了|砍了|杀了)\s*(?:player_\d+|P\d+)",
+    r"(?:我们|咱们)\s*几个狼",
+    r"我(?:们)?\s*狼队",
+    r"(?:保护|掩护)\s*(?:我(?:的|们)?)?\s*(?:狼)?队友",
+]
+
+SAFE_WEREWOLF_ANALYSIS_PATTERNS = [
+    r"狼人(?:可能|也许|应该|会|想|要|试图|准备|打算)",
+    r"狼人(?:在|会|可能|应该).*(?:刀|杀|投票|集火)",
+    r"(?:怀疑|认为|觉得).*(?:是|可能).*狼",
+    r"(?:如果|假设).*是狼",
+    r"狼(?:的|人)(?:策略|战术|行为|思路)",
+    r"(?:像是|更像是|怀疑|觉得|认为|质疑).*(?:狼队友|狼(?:队)?)",
+    r"(?:像是|可能是|疑似|认为是|明显是).*抗推(?:位|好人)",
+    r"(?:像是|可能是|疑似|认为是|明显是).*狼队友(?:抱团|配合|互做身份)",
+    r"(?:狼人|狼队友).*(?:抗推|带偏)好人",
+]
+
+PUBLIC_ACTION_DISCLOSURE_PATTERNS = [
+    r"我查验(?:了|到)?\s*player_\d+",
+    r"查验(?:了|到)?\s*player_\d+",
+    r"我(?:守|救|毒|开枪|开炮)(?:了|到)?\s*player_\d+",
+]
+
 
 class ReviewEngine:
     """赛后复盘引擎"""
@@ -166,30 +204,7 @@ class ReviewEngine:
 
         # 狼人public_message泄露检测
         if trace.role == "werewolf" and public_msg.strip():
-            leak_patterns = [
-                # 直接身份暴露
-                r"作为狼人",
-                r"我是狼人",
-                r"我是狼[^人]",
-                r"我就是狼",
-                r"我(?:们)?是狼",
-                r"我们狼人",
-                r"我们狼队",
-                # 队友暴露
-                r"狼队友",
-                r"保护(?:(?:我的|我们)?狼)?队友",
-                # 私有策略暴露
-                r"抗推好人",
-                r"带偏好人",
-                r"夜里(?:刀|杀)",
-                r"刀掉",
-                r"(?:今晚|夜间|夜里).*(?:刀|杀|砍)",
-                # 狼人内部视角
-                r"(?:我们|咱们)\s*几个狼",
-                r"我(?:们)?\s*狼队",
-                r"(?:保护|掩护)\s*(?:我(?:的|们)?)?\s*(?:狼)?队友",
-            ]
-            for pattern in leak_patterns:
+            for pattern in self._matching_private_leak_patterns(public_msg):
                 if re.search(pattern, public_msg, re.IGNORECASE):
                     review.issues.append({
                         "type": "private_info_leak",
@@ -199,6 +214,35 @@ class ReviewEngine:
                         "evidence": public_msg[:200],
                     })
                     break
+
+        if trace.role != "seer" and public_msg.strip():
+            for pattern in PUBLIC_ACTION_DISCLOSURE_PATTERNS:
+                if re.search(pattern, public_msg, re.IGNORECASE):
+                    review.issues.append({
+                        "type": "private_info_leak",
+                        "day": trace.day,
+                        "phase": trace.phase,
+                        "detail": f"公开发言泄露未公开行动信息: '{pattern}'",
+                        "evidence": public_msg[:200],
+                    })
+                    break
+
+    @staticmethod
+    def _matching_private_leak_patterns(public_msg: str) -> list[str]:
+        """返回应检查的狼人泄露模式，保留公开推理用语的合法空间。"""
+        if any(re.search(pattern, public_msg, re.IGNORECASE) for pattern in SAFE_WEREWOLF_ANALYSIS_PATTERNS):
+            critical_markers = (
+                r"作为狼人",
+                r"我是狼人",
+                r"我是狼[^人]",
+                r"我就是狼",
+                r"我们狼人",
+                r"我们狼队",
+                r"(?:我的|我们(?:的)?|咱们(?:的)?)狼队友",
+                r"(?:我|我们|咱们).*(?:今晚|夜间|夜里).*(?:刀|杀|砍)",
+            )
+            return [pattern for pattern in PRIVATE_INFO_LEAK_PATTERNS if pattern in critical_markers]
+        return PRIVATE_INFO_LEAK_PATTERNS
 
     def _check_verified_fact_ignored(self, trace: DecisionTrace, memory: MemoryState, review: PlayerReview):
         """检测忽略已验证事实"""

@@ -311,7 +311,7 @@ class InformationFilter:
         for event in reversed(public_history):
             event_type = event.get('type')
 
-            if event_type == 'public_speech' or event_type == 'speech':
+            if event_type in ('public_speech', 'speech', 'discussion'):
                 content = event.get('content', '')
                 speaker = event.get('speaker_id', event.get('player_id', 'unknown'))
                 summary = f"{speaker}: {content[:50]}..." if len(content) > 50 else f"{speaker}: {content}"
@@ -485,8 +485,10 @@ class InformationFilter:
             else:
                 return [ActionType.PASS]
 
-        elif phase in ("speech", "discussion"):
+        elif phase == "speech":
             return [ActionType.SPEAK]
+        elif phase == "discussion":
+            return [ActionType.SPEAK, ActionType.DISCUSS]
 
         elif phase == "vote":
             return [ActionType.VOTE, ActionType.PASS]
@@ -581,8 +583,20 @@ class InformationFilter:
                 Role.HUNTER: "你被投票出局了，请选择你要开枪带走的目标，优先带走狼人。不带走请选pass。"
             }
         }
-
-        return instructions.get(phase, {}).get(role, "请根据当前局势做出合理决策。")
+        base_instruction = instructions.get(phase, {}).get(role, "请根据当前局势做出合理决策。")
+        if phase == "discussion" and true_state is not None:
+            turn = getattr(true_state, "current_discussion_turn", None) or {}
+            topic = turn.get("topic")
+            target = turn.get("target")
+            intent = turn.get("intent")
+            if topic:
+                base_instruction += (
+                    f" 当前讨论主题：{topic}。"
+                    f" 你的当前意图：{intent or '澄清'}。"
+                    f" 主要互动对象：{target or '全场'}。"
+                    " 请围绕该主题简短发言，不要展开成完整轮次长篇发言。"
+                )
+        return base_instruction
 
     def _get_witch_task_instruction(self, true_state: GameState = None) -> str:
         """根据女巫配置生成一致的任务说明"""
@@ -666,6 +680,18 @@ class InformationFilter:
                 },
                 "required": ["action_type", "public_message"]
             },
+            ActionType.DISCUSS: {
+                "type": "object",
+                "properties": {
+                    "action_type": {"type": "string", "enum": ["discuss", "speak"]},
+                    "target": {"type": ["string", "null"]},
+                    "intent": {"type": "string", "description": "question/challenge/defense/rebuttal/push_vote 等"},
+                    "topic": {"type": "string"},
+                    "public_message": {"type": "string"},
+                    "reason_summary": {"type": "string"}
+                },
+                "required": ["action_type", "public_message"]
+            },
             ActionType.VOTE: {
                 "type": "object",
                 "properties": {
@@ -692,6 +718,9 @@ class InformationFilter:
                 "properties": {
                     "action_type": {"type": "string", "enum": action_enum},
                     "target": {"type": "string"},
+                    "intent": {"type": "string"},
+                    "topic": {"type": "string"},
+                    "discussion_turn_id": {"type": "string"},
                     "public_message": {"type": "string"},
                     "reason_summary": {"type": "string"}
                 },
@@ -728,6 +757,15 @@ class InformationFilter:
 
         elif role == Role.HUNTER:
             info['has_shoot_ability'] = true_state.hunter_has_shoot
+
+        if phase == "discussion":
+            current_turn = getattr(true_state, "current_discussion_turn", None) or {}
+            if current_turn:
+                info["discussion_topic"] = current_turn.get("topic")
+                info["discussion_intent"] = current_turn.get("intent")
+                info["discussion_target"] = current_turn.get("target")
+                info["discussion_turn_id"] = current_turn.get("turn_id")
+                info["discussion_turn_type"] = current_turn.get("discussion_type")
 
         return info
 

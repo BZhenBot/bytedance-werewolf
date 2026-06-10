@@ -2,6 +2,7 @@ from typing import Dict, List, Any, Optional
 from .experience_store import ExperienceStore
 import json
 import os
+from datetime import datetime, timezone
 
 
 class LeaderboardEntry:
@@ -158,3 +159,97 @@ class Leaderboard:
             self.role_leaderboards[role].entries = []
         self.global_leaderboard = []
         self.last_updated = 0
+
+
+def _batch_win(role: Optional[str], winner: Optional[str]) -> bool:
+    if not role or not winner:
+        return False
+    if winner == "werewolf":
+        return role == "werewolf"
+    if winner == "good":
+        return role != "werewolf"
+    return False
+
+
+def build_batch_leaderboard(
+    game_summaries: List[Dict[str, Any]],
+    game_ids: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """
+    基于批量对局结果生成 leaderboard 快照，仅统计传入的 game_summaries（可按 game_ids 过滤）。
+    """
+    allowed_ids = set(game_ids or [])
+    filtered = [
+        summary for summary in game_summaries
+        if summary.get("game_id") and (not allowed_ids or summary.get("game_id") in allowed_ids)
+    ]
+
+    agent_stats: Dict[str, Dict[str, Any]] = {}
+    batch_game_ids = [summary.get("game_id") for summary in filtered if summary.get("game_id")]
+
+    for summary in filtered:
+        winner = summary.get("winner")
+        assignments = summary.get("agent_assignments") or {}
+        role_assignments = summary.get("role_assignments") or {}
+
+        for player_id, agent_id in assignments.items():
+            if not agent_id:
+                continue
+            role = role_assignments.get(player_id)
+            agent_item = agent_stats.setdefault(
+                agent_id,
+                {
+                    "agent_id": agent_id,
+                    "games_played": 0,
+                    "wins": 0,
+                    "win_rate": 0.0,
+                    "role_stats": {},
+                },
+            )
+            agent_item["games_played"] += 1
+            if _batch_win(role, winner):
+                agent_item["wins"] += 1
+
+            if role:
+                role_item = agent_item["role_stats"].setdefault(
+                    role,
+                    {"games_played": 0, "wins": 0, "win_rate": 0.0},
+                )
+                role_item["games_played"] += 1
+                if _batch_win(role, winner):
+                    role_item["wins"] += 1
+
+    agents = []
+    for item in agent_stats.values():
+        games_played = item["games_played"]
+        wins = item["wins"]
+        item["win_rate"] = round(wins / games_played, 4) if games_played else 0.0
+        for role_name, role_item in item["role_stats"].items():
+            role_games = role_item["games_played"]
+            role_wins = role_item["wins"]
+            role_item["win_rate"] = round(role_wins / role_games, 4) if role_games else 0.0
+            item["role_stats"][role_name] = role_item
+        agents.append(item)
+
+    agents.sort(key=lambda x: (-x["win_rate"], -x["wins"], -x["games_played"], x["agent_id"]))
+    timestamp = datetime.now(timezone.utc).isoformat()
+    return {
+        "generated_at": timestamp,
+        "scope": "batch",
+        "game_count": len(batch_game_ids),
+        "game_ids": batch_game_ids,
+        "agents": agents,
+        "top_agents": agents[:10],
+    }
+
+
+def export_batch_leaderboard(
+    game_summaries: List[Dict[str, Any]],
+    output_path: str,
+    game_ids: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    data = build_batch_leaderboard(game_summaries=game_summaries, game_ids=game_ids)
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    return data

@@ -155,7 +155,7 @@ DEEPSEEK_API_KEY=your-deepseek-key
 
 ```bash
 # 使用真实 LLM 运行单局游戏
-python3 scripts/run_single_game.py --use-real-llm --max-days 3
+python3 scripts/run_single_game.py --use-real-llm --max-days 10
 ```
 
 ### 前端启动
@@ -186,7 +186,7 @@ cd backend
 python3 scripts/run_single_game.py --max-days 3
 
 # 真实 LLM 模式
-python3 scripts/run_single_game.py --use-real-llm --max-days 3
+python3 scripts/run_single_game.py --use-real-llm --max-days 10
 ```
 
 ### 批量游戏运行
@@ -196,7 +196,7 @@ python3 scripts/run_single_game.py --use-real-llm --max-days 3
 python3 scripts/run_batch_games.py --num-games 5 --max-days 5
 
 # 真实 LLM 批量
-python3 scripts/run_batch_games.py --use-real-llm --num-games 3 --max-days 3
+python3 scripts/run_batch_games.py --use-real-llm --agent-pool preset_20 --num-games 3 --max-workers 1 --max-days 10
 ```
 
 ### 复盘报告生成
@@ -506,8 +506,17 @@ npm start
 - `Agent Memory`：Agent 长期记忆与 usage timeline。
 - `Reports / Evaluation`：批量评测入口说明。
 
+### Agent 库与开局选择
+
+- 后端 Agent 库定义在 `backend/src/agents/registry/default_agents.json`，运行时由 `backend/src/agents/registry/agent_registry.py` 提供 `GET /api/agents` 与 `GET /api/agents/{agent_id}`。
+- 前端 `Live Game` 开局入口会展示 Agent 名称、persona、描述和策略标签；开始游戏时向 `POST /api/games` 传入 `agent_ids`。
+- `seat` / `player_id` 只代表本局座位与玩家；`agent_id` 代表跨局智能体；`role` 仍由本局规则随机分配；长期 profile 与 memory 始终按 `agent_id` 读取和写入。
+- History detail 的 `game_agent_assignments` 记录每局 `seat/player_id/agent_id/display_name` 绑定；public 视角不返回真实角色，debug 视角才返回 `assigned_role`。
+
 ### History API
 
+- `GET /api/agents`
+- `GET /api/agents/{agent_id}`
 - `GET /api/history/games`
 - `GET /api/history/games/{game_id}`
 - `GET /api/history/games/{game_id}/events`
@@ -541,7 +550,7 @@ python3 scripts/import_memory_json_to_db.py --memory-dir data/memory
 
 ```bash
 cd backend
-python3 scripts/run_batch_games.py --num-games 10 --max-workers 2
+python3 scripts/run_batch_games.py --agent-pool preset_20 --num-games 50 --max-workers 2 --max-days 5 --seed 20260530
 ```
 
 批量运行会生成：
@@ -559,7 +568,7 @@ python3 scripts/run_batch_games.py --num-games 10 --max-workers 2
 4. 在 `Live Game` 创建并推进对局。
 5. 切换到 `History` 查看时间线与决策链路。
 6. 切换到 `Agent Memory` 查看长期记忆和 prompt 注入记录。
-7. 运行 `python3 scripts/run_batch_games.py --num-games 10 --max-workers 2` 生成评测报告。
+7. 运行 `python3 scripts/run_batch_games.py --agent-pool preset_20 --num-games 50 --max-workers 2 --max-days 5 --seed 20260530` 生成 20 预设 Agent 训练评测报告。
 
 
 ## 自由讨论阶段

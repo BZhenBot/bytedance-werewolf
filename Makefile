@@ -1,4 +1,4 @@
-.PHONY: install dev backend frontend test build clean
+.PHONY: install dev backend frontend test frontend-test build excellence excellence-acceptance clean
 
 # ============================================================
 # 狼人杀 Multi-Agent Arena — 本地开发命令
@@ -32,9 +32,21 @@ frontend:
 test:
 	cd backend && python3 -m pytest tests/ -v
 
+# 运行前端测试
+frontend-test:
+	cd frontend && npm test -- --watchAll=false
+
 # 前端构建
 build:
 	cd frontend && npm run build
+
+# 卓越项目 CI 门禁：不调用真实 LLM
+excellence:
+	python3 scripts/check_excellence.py --mode ci
+
+# 卓越项目验收门禁：要求真实 LLM 报告证据
+excellence-acceptance:
+	python3 scripts/check_excellence.py --mode acceptance
 
 # 清理构建产物
 clean:

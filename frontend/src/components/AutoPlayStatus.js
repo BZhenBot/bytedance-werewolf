@@ -1,12 +1,53 @@
 import { getPhaseLabel } from '../utils/constants';
 
 const ACTION_LABELS = {
-  act: { label: '行动中', icon: '🎯', color: 'text-purple-400' },
-  speak: { label: '发言中', icon: '💬', color: 'text-cyan-400' },
-  vote: { label: '投票中', icon: '🗳️', color: 'text-orange-400' },
-  advance: { label: '推进阶段', icon: '⏭️', color: 'text-blue-400' },
-  idle: { label: '等待中', icon: '⏸️', color: 'text-gray-400' },
+  act: { label: '行动中', code: 'ACT' },
+  speak: { label: '发言中', code: 'SPK' },
+  vote: { label: '投票中', code: 'VTE' },
+  advance: { label: '推进阶段', code: 'ADV' },
+  idle: { label: '等待中', code: 'IDL' },
 };
+
+const OperationShell = ({ tone = 'indigo', title, subtitle, meta, children }) => {
+  const tones = {
+    indigo: 'border-cyan-400/25 bg-cyan-500/10',
+    red: 'border-red-400/35 bg-red-500/10',
+  };
+
+  return (
+    <div className={`arena-sheen mb-4 overflow-hidden rounded-2xl border p-3 shadow-xl ${tones[tone] || tones.indigo}`}>
+      <div className="flex items-start gap-3">
+        <div className={`mt-1 h-3 w-3 flex-shrink-0 rounded-full ${
+          tone === 'red' ? 'bg-red-300 shadow-[0_0_18px_rgba(252,165,165,0.65)]' : 'bg-cyan-300 shadow-[0_0_18px_rgba(103,232,249,0.65)]'
+        }`} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`text-sm font-black ${tone === 'red' ? 'text-red-100' : 'text-white'}`}>{title}</span>
+            {meta && (
+              <span className="rounded-full border border-white/10 bg-black/25 px-2 py-0.5 text-[11px] font-semibold text-gray-300">
+                {meta}
+              </span>
+            )}
+          </div>
+          {subtitle && <div className={`mt-1 text-xs ${tone === 'red' ? 'text-red-100/80' : 'text-gray-400'}`}>{subtitle}</div>}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+};
+
+const ProgressDots = () => (
+  <div className="flex gap-1 pt-1" aria-label="运行中">
+    {[0, 1, 2].map((i) => (
+      <div
+        key={i}
+        className="h-2 w-2 rounded-full bg-cyan-300 animate-bounce"
+        style={{ animationDelay: `${i * 150}ms` }}
+      />
+    ))}
+  </div>
+);
 
 const AutoPlayStatus = ({ isAutoPlaying, currentStep, llmCalls, phase }) => {
   if (!isAutoPlaying) return null;
@@ -17,57 +58,16 @@ const AutoPlayStatus = ({ isAutoPlaying, currentStep, llmCalls, phase }) => {
     : null;
 
   return (
-    <div className="bg-gradient-to-r from-indigo-900/60 to-purple-900/60 border border-indigo-500/40 rounded-xl p-3 mb-4 animate-pulse">
-      <div className="flex items-center gap-3">
-        {/* Spinning indicator */}
-        <div className="flex-shrink-0">
-          <svg className="animate-spin h-5 w-5 text-indigo-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-          </svg>
-        </div>
-
-        {/* Status text */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-indigo-200 font-bold text-sm">自动运行中</span>
-            {playerLabel && (
-              <>
-                <span className="text-gray-400">·</span>
-                <span className={`font-mono font-bold text-sm ${action.color}`}>
-                  {action.icon} {playerLabel} {action.label}
-                </span>
-              </>
-            )}
-            {!playerLabel && (
-              <span className={`text-sm ${action.color}`}>
-                {action.icon} {action.label}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-3 mt-1 text-xs text-gray-400">
-            {phase && <span>{getPhaseLabel(phase)}</span>}
-            {llmCalls > 0 && (
-              <>
-                <span>·</span>
-                <span>LLM 调用: {llmCalls} 次</span>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Progress dots */}
-        <div className="flex gap-1">
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="w-2 h-2 rounded-full bg-indigo-400 animate-bounce"
-              style={{ animationDelay: `${i * 150}ms` }}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
+    <OperationShell
+      title="自动运行中"
+      subtitle={[
+        phase ? getPhaseLabel(phase) : null,
+        llmCalls > 0 ? `LLM 调用 ${llmCalls} 次` : null,
+      ].filter(Boolean).join(' · ')}
+      meta={playerLabel ? `${action.code} · ${playerLabel} · ${action.label}` : `${action.code} · ${action.label}`}
+    >
+      <ProgressDots />
+    </OperationShell>
   );
 };
 
@@ -78,46 +78,30 @@ export const RunStatusBanner = ({ run }) => {
   const playerLabel = run.playerId ? `P${String(run.playerId).replace('player_', '')}` : null;
   const progress = run.total > 0 ? `${run.completed}/${run.total}` : null;
 
-  return (
-    <div className={`border rounded-xl p-3 mb-4 ${run.error ? 'bg-red-900/40 border-red-500/40' : 'bg-gradient-to-r from-indigo-900/60 to-purple-900/60 border-indigo-500/40'}`}>
-      <div className="flex items-center gap-3">
-        <div className="flex-shrink-0">
-          {run.error ? (
-            <span className="text-red-300 text-lg">&#9888;</span>
-          ) : (
-            <svg className="animate-spin h-5 w-5 text-indigo-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-            </svg>
-          )}
-        </div>
+  if (run.error) {
+    return (
+      <OperationShell
+        tone="red"
+        title="操作失败"
+        subtitle={run.error}
+        meta="需要人工复核"
+      />
+    );
+  }
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={`font-bold text-sm ${run.error ? 'text-red-200' : 'text-indigo-200'}`}>
-              {run.error ? '操作失败' : (run.label || '正在执行')}
-            </span>
-            {playerLabel && !run.error && (
-              <>
-                <span className="text-gray-400">·</span>
-                <span className={`font-mono font-bold text-sm ${action.color}`}>
-                  {action.icon} {playerLabel} {action.label}
-                </span>
-              </>
-            )}
-            {progress && !run.error && (
-              <>
-                <span className="text-gray-400">·</span>
-                <span className="text-xs text-gray-300">{progress}</span>
-              </>
-            )}
-          </div>
-          <div className={`mt-1 text-xs ${run.error ? 'text-red-200' : 'text-gray-400'}`}>
-            {run.error || '真实 LLM 响应可能需要几十秒，请稍候'}
-          </div>
-        </div>
-      </div>
-    </div>
+  return (
+    <OperationShell
+      title={run.label || '正在执行'}
+      subtitle="真实 LLM 响应可能需要几十秒，请保持页面开启"
+      meta={[
+        action.code,
+        playerLabel,
+        action.label,
+        progress,
+      ].filter(Boolean).join(' · ')}
+    >
+      <ProgressDots />
+    </OperationShell>
   );
 };
 

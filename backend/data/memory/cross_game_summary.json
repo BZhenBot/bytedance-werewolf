@@ -1,52 +1,20 @@
 {
-  "timestamp": "20260526_175429",
+  "timestamp": "20260604_092344",
   "num_games": 2,
-  "agent_count": 12,
+  "game_ids": [
+    "3b5ba1c4",
+    "960edb5c"
+  ],
+  "agent_count": 20,
   "reviews": {
-    "agent_alpha_001": {
-      "agent_id": "agent_alpha_001",
-      "games_played": 0,
-      "win_rate_by_role": {
-        "witch": 0.0,
-        "villager": 0.0,
-        "werewolf": 0.25,
-        "unknown": 0.0,
-        "hunter": 0.0,
-        "seer": 0.0,
-        "guard": 0.0
-      },
-      "common_issues": [],
-      "improving_metrics": [],
-      "regressing_metrics": [],
-      "recommended_training_focus": []
-    },
-    "agent_beta_002": {
-      "agent_id": "agent_beta_002",
-      "games_played": 0,
-      "win_rate_by_role": {
-        "werewolf": 0.2,
-        "villager": 0.0,
-        "seer": 0.0,
-        "witch": 0.0,
-        "hunter": 0.0,
-        "unknown": 0.0,
-        "guard": 0.0
-      },
-      "common_issues": [],
-      "improving_metrics": [],
-      "regressing_metrics": [],
-      "recommended_training_focus": []
-    },
-    "agent_delta_004": {
-      "agent_id": "agent_delta_004",
+    "agent_cangwu_009": {
+      "agent_id": "agent_cangwu_009",
       "games_played": 0,
       "win_rate_by_role": {
         "villager": 0.0,
         "werewolf": 0.0,
-        "witch": 0.0,
-        "seer": 0.0,
-        "unknown": 0.0,
         "guard": 0.0,
+        "seer": 0.0,
         "hunter": 0.0
       },
       "common_issues": [],
@@ -54,81 +22,13 @@
       "regressing_metrics": [],
       "recommended_training_focus": []
     },
-    "agent_epsilon_005": {
-      "agent_id": "agent_epsilon_005",
+    "agent_changxiao_020": {
+      "agent_id": "agent_changxiao_020",
       "games_played": 0,
       "win_rate_by_role": {
-        "werewolf": 0.17,
-        "unknown": 0.0,
-        "hunter": 0.0,
         "villager": 0.0,
         "guard": 0.0,
-        "seer": 0.0,
-        "witch": 0.0
-      },
-      "common_issues": [],
-      "improving_metrics": [],
-      "regressing_metrics": [],
-      "recommended_training_focus": []
-    },
-    "agent_eta_007": {
-      "agent_id": "agent_eta_007",
-      "games_played": 0,
-      "win_rate_by_role": {
-        "hunter": 0.0,
-        "villager": 0.0,
-        "guard": 0.0,
-        "unknown": 0.0,
-        "witch": 0.0,
-        "werewolf": 0.0
-      },
-      "common_issues": [],
-      "improving_metrics": [],
-      "regressing_metrics": [],
-      "recommended_training_focus": []
-    },
-    "agent_gamma_003": {
-      "agent_id": "agent_gamma_003",
-      "games_played": 0,
-      "win_rate_by_role": {
-        "villager": 0.0,
-        "unknown": 0.0,
         "werewolf": 0.0,
-        "hunter": 0.0,
-        "witch": 0.0,
-        "guard": 0.0
-      },
-      "common_issues": [],
-      "improving_metrics": [],
-      "regressing_metrics": [],
-      "recommended_training_focus": []
-    },
-    "agent_iota_009": {
-      "agent_id": "agent_iota_009",
-      "games_played": 0,
-      "win_rate_by_role": {
-        "villager": 0.0,
-        "seer": 0.0,
-        "werewolf": 0.2,
-        "witch": 0.0,
-        "unknown": 0.0,
-        "guard": 0.0,
-        "hunter": 0.0
-      },
-      "common_issues": [],
-      "improving_metrics": [],
-      "regressing_metrics": [],
-      "recommended_training_focus": []
-    },
-    "agent_kappa_010": {
-      "agent_id": "agent_kappa_010",
-      "games_played": 0,
-      "win_rate_by_role": {
-        "villager": 0.0,
-        "witch": 0.0,
-        "werewolf": 0.25,
-        "hunter": 0.0,
-        "guard": 0.0,
         "seer": 0.0,
         "unknown": 0.0
       },
@@ -137,32 +37,98 @@
       "regressing_metrics": [],
       "recommended_training_focus": []
     },
-    "agent_lambda_011": {
-      "agent_id": "agent_lambda_011",
+    "agent_fengjin_018": {
+      "agent_id": "agent_fengjin_018",
       "games_played": 0,
       "win_rate_by_role": {
-        "seer": 0.0,
-        "werewolf": 0.25,
-        "unknown": 0.0,
+        "werewolf": 0.0,
         "villager": 0.0,
-        "witch": 0.0,
-        "guard": 0.0,
-        "hunter": 0.0
+        "guard": 0.0
       },
       "common_issues": [],
       "improving_metrics": [],
       "regressing_metrics": [],
       "recommended_training_focus": []
     },
-    "agent_mu_012": {
-      "agent_id": "agent_mu_012",
+    "agent_hanling_014": {
+      "agent_id": "agent_hanling_014",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "werewolf": 0.0,
+        "guard": 0.0,
+        "hunter": 0.0,
+        "villager": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_hechuan_007": {
+      "agent_id": "agent_hechuan_007",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "seer": 0.0,
+        "guard": 0.0,
+        "werewolf": 0.0,
+        "villager": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_jianming_011": {
+      "agent_id": "agent_jianming_011",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "werewolf": 0.33,
+        "witch": 0.0,
+        "villager": 0.0,
+        "guard": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_jingye_017": {
+      "agent_id": "agent_jingye_017",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "villager": 0.0,
+        "werewolf": 0.0,
+        "witch": 0.0,
+        "hunter": 0.0,
+        "seer": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_linzhou_001": {
+      "agent_id": "agent_linzhou_001",
       "games_played": 0,
       "win_rate_by_role": {
         "hunter": 0.0,
-        "werewolf": 0.2,
+        "werewolf": 0.25,
         "villager": 0.0,
-        "unknown": 0.0,
-        "guard": 0.0,
+        "witch": 0.0,
+        "guard": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_luming_008": {
+      "agent_id": "agent_luming_008",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "werewolf": 0.0,
+        "villager": 0.0,
+        "hunter": 0.0,
         "seer": 0.0,
         "witch": 0.0
       },
@@ -171,16 +137,12 @@
       "regressing_metrics": [],
       "recommended_training_focus": []
     },
-    "agent_theta_008": {
-      "agent_id": "agent_theta_008",
+    "agent_minghe_019": {
+      "agent_id": "agent_minghe_019",
       "games_played": 0,
       "win_rate_by_role": {
-        "werewolf": 0.0,
-        "seer": 0.0,
         "villager": 0.0,
-        "hunter": 0.0,
-        "witch": 0.0,
-        "unknown": 0.0,
+        "werewolf": 0.0,
         "guard": 0.0
       },
       "common_issues": [],
@@ -188,17 +150,148 @@
       "regressing_metrics": [],
       "recommended_training_focus": []
     },
-    "agent_zeta_006": {
-      "agent_id": "agent_zeta_006",
+    "agent_mobei_003": {
+      "agent_id": "agent_mobei_003",
       "games_played": 0,
       "win_rate_by_role": {
         "werewolf": 0.0,
-        "hunter": 0.0,
+        "villager": 0.0,
         "guard": 0.0,
         "unknown": 0.0,
+        "hunter": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_qingyao_004": {
+      "agent_id": "agent_qingyao_004",
+      "games_played": 0,
+      "win_rate_by_role": {
         "villager": 0.0,
+        "seer": 0.0,
+        "werewolf": 0.0,
+        "hunter": 0.0,
         "witch": 0.0,
+        "guard": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_ruoli_012": {
+      "agent_id": "agent_ruoli_012",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "hunter": 0.0,
+        "guard": 0.0,
+        "villager": 0.0,
+        "seer": 0.0,
+        "werewolf": 0.33,
+        "witch": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_shiyu_006": {
+      "agent_id": "agent_shiyu_006",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "villager": 0.0,
+        "werewolf": 0.0,
+        "witch": 0.0,
+        "guard": 0.0,
         "seer": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_suyue_016": {
+      "agent_id": "agent_suyue_016",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "witch": 0.0,
+        "seer": 0.0,
+        "villager": 0.0,
+        "guard": 0.0,
+        "werewolf": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_wenlan_015": {
+      "agent_id": "agent_wenlan_015",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "villager": 0.0,
+        "werewolf": 0.0,
+        "guard": 0.0,
+        "hunter": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_xuran_002": {
+      "agent_id": "agent_xuran_002",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "werewolf": 0.0,
+        "witch": 0.0,
+        "villager": 0.0,
+        "unknown": 0.0,
+        "hunter": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_yanxi_005": {
+      "agent_id": "agent_yanxi_005",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "guard": 0.0,
+        "werewolf": 0.33,
+        "villager": 0.0,
+        "seer": 0.0,
+        "unknown": 0.0,
+        "hunter": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_yunqi_010": {
+      "agent_id": "agent_yunqi_010",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "unknown": 0.0,
+        "seer": 0.0,
+        "villager": 0.0,
+        "werewolf": 0.0
+      },
+      "common_issues": [],
+      "improving_metrics": [],
+      "regressing_metrics": [],
+      "recommended_training_focus": []
+    },
+    "agent_zhixu_013": {
+      "agent_id": "agent_zhixu_013",
+      "games_played": 0,
+      "win_rate_by_role": {
+        "werewolf": 0.0,
+        "witch": 0.0
       },
       "common_issues": [],
       "improving_metrics": [],

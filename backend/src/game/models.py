@@ -25,6 +25,10 @@ class GameState:
         self.last_vote_result: Dict[str, Any] = {}
         self.pending_hunter_shooter: Optional[str] = None
         self.discussion_order: List[Dict[str, Any]] = []
+        self.discussion_topics: List[Dict[str, Any]] = []
+        self.discussion_turns: List[Dict[str, Any]] = []
+        self.current_discussion_turn: Optional[Dict[str, Any]] = None
+        self.discussion_max_messages: int = 8
         self.discussion_summary_speaker: Optional[str] = None
         self.speech_order: List[str] = []
         self.current_speaker: Optional[str] = None
@@ -39,6 +43,10 @@ class GameState:
         self.seer_claims: List[Dict[str, Any]] = []  # 预言家查验声明
         # 已验证的事实
         self.verified_facts: List[Dict[str, Any]] = []  # 已验证的事实记录
+        self.agent_assignments: Dict[str, str] = {}  # player_id -> agent_id
+        self.player_types: Dict[str, str] = {}  # player_id -> ai/human
+        self.human_action_marks: Dict[str, bool] = {}  # phase marker -> acted
+        self.pending_human_action: Optional[Dict[str, Any]] = None
 
 
 class ActionType(str, Enum):
@@ -52,6 +60,7 @@ class ActionType(str, Enum):
     
     # 白天行动
     SPEAK = "speak"  # 发言
+    DISCUSS = "discuss"  # 自由讨论（兼容 speak，带 topic/intent 结构）
     VOTE = "vote"  # 投票
     PASS = "pass"  # 跳过行动
 
@@ -89,6 +98,9 @@ class Action(BaseModel):
     public_message: Optional[str] = Field(None, description="公开发言内容")
     private_message: Optional[str] = Field(None, description="私有消息内容")
     discussion_type: Optional[str] = Field(None, description="自由讨论类型")
+    intent: Optional[str] = Field(None, description="讨论意图，例如 challenge/defense/rebuttal/question")
+    topic: Optional[str] = Field(None, description="当前讨论主题")
+    discussion_turn_id: Optional[str] = Field(None, description="自由讨论回合ID")
     reason_summary: Optional[str] = Field(None, description="决策理由摘要")
     confidence: float = Field(0.5, ge=0.0, le=1.0, description="决策置信度")
     raw_output: str = Field(description="LLM原始输出内容")

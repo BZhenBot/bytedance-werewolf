@@ -10,6 +10,20 @@ class LLMAPIError(RuntimeError):
     """真实 LLM API 调用失败。已配置 API Key 时不得静默降级为 FakeLLM。"""
 
 
+def require_real_llm_configured(client: Optional["LLMClient"]) -> Dict[str, Any]:
+    """真实LLM运行入口的硬预检：缺少API Key时不得降级为FakeLLM。"""
+    if not client or not getattr(client, "api_key", None):
+        raise LLMAPIError(
+            "use_real_llm=True 需要配置 LLM_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY，"
+            "不得静默降级为 FakeLLM"
+        )
+    return {
+        "model_name": getattr(client, "model", None),
+        "base_url": getattr(client, "base_url", None),
+        "api_key_configured": True,
+    }
+
+
 class LLMClient:
     # 模型价格配置 (元/1K tokens)
     MODEL_PRICES = {

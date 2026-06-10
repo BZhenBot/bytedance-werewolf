@@ -237,7 +237,7 @@ class PlayerAgent:
                 parsed_success=True,
                 validation_errors=[]
             )
-        elif observation.phase == "speech":
+        elif observation.phase in {"speech", "discussion"}:
             speech = self.legacy_agent.speak()
             return Action(
                 player_id=self.player_id,

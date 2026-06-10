@@ -1,6 +1,7 @@
 from typing import List, Dict, Optional, Any, Tuple
 import asyncio
 import re
+from collections import defaultdict
 from .role_manager import Role, Team, Player, RoleManager
 from .phase_manager import GamePhase, NightPhase, PhaseManager, phase_to_str
 from .models import GameState, Observation, Action, ActionType
@@ -53,22 +54,44 @@ class GameEngine:
         return str(target_id).strip().lower() in {"", cls.ABSTAIN_TARGET, "pass", "弃票"}
     
     def on_phase_change(self, phase: GamePhase, night_subphase: Optional[NightPhase]) -> None:
+        self.round_number = self.phase_manager.day_count
         self.logger.log_phase_change(self.game_id, phase, night_subphase)
         self.logger.log_phase_start(self.game_id, phase, night_subphase)
     
-    def initialize_game(self, player_ids: List[str], game_id: str, win_condition_mode: str = "wolf_parity") -> None:
+    def initialize_game(
+        self,
+        player_ids: List[str],
+        game_id: str,
+        win_condition_mode: str = "wolf_parity",
+        agent_assignments: Optional[Dict[str, str]] = None,
+        agent_profiles: Optional[Dict[str, Dict[str, Any]]] = None,
+        player_types: Optional[Dict[str, str]] = None,
+    ) -> None:
         self.game_id = game_id
-        self.round_number = 1
+        self.round_number = self.phase_manager.day_count
         self.state = GameState(win_condition_mode=win_condition_mode)
         self.player_agents = {}
         
         role_assignments = RoleManager.assign_roles(player_ids)
+        self.state.agent_assignments = dict(agent_assignments or {})
+        self.state.player_types = dict(player_types or {})
 
         # 创建AgentHarness实例（所有PlayerAgent共享）
         harness = AgentHarness(llm_client=llm_client) if self.use_unified_player_agent else None
+        if harness and agent_assignments:
+            from ..agents.harness.agent_identity import GameSeatAssignment
+            harness.set_seat_assignment(GameSeatAssignment(game_id=game_id, seat_map=agent_assignments))
+            harness.set_agent_metadata(agent_profiles or {})
 
         for player_id, role in role_assignments.items():
-            self.state.players[player_id] = Player(player_id, role)
+            player_type = self.state.player_types.get(player_id, "ai")
+            self.state.players[player_id] = Player(player_id, role, player_type=player_type)
+            agent_id = self.state.agent_assignments.get(player_id)
+            if agent_id:
+                profile = (agent_profiles or {}).get(agent_id, {})
+                self.state.players[player_id].agent_id = agent_id
+                self.state.players[player_id].display_name = profile.get("name") or profile.get("display_name") or agent_id
+                self.state.players[player_id].persona = profile.get("persona")
             self.logger.log_role_assignment(game_id, player_id, role)
 
             # 初始化PlayerAgent（使用Harness管道）
@@ -216,23 +239,29 @@ class GameEngine:
         return eliminated
 
     def build_day_opening_summary(self, eliminated: List[str]) -> str:
-        day = self.round_number
+        day = self.phase_manager.day_count
         if eliminated:
             deaths = "、".join(pid.replace("player_", "P") for pid in eliminated)
             return f"第{day}天开始，昨夜死亡：{deaths}。今天先围绕刀口、守救可能和昨日发言矛盾展开。"
         return f"第{day}天开始，昨夜平安夜。今天需要重点讨论平安夜成因，并从昨日发言和投票倾向里找新增焦点。"
 
     def build_vote_rally_summary(self) -> str:
-        day = self.round_number
-        speeches = [
-            event for event in self.state.history
-            if event.get("type") == "public_speech"
-            and event.get("day", event.get("round_number")) == day
-        ]
+        day = self.phase_manager.day_count
+        speeches = self._current_day_speech_events(day=day)
         if not speeches:
             return f"第{day}天发言结束，尚无有效公开发言，进入投票前请谨慎处理分歧。"
 
-        speakers = [event.get("player_id", "").replace("player_", "P") for event in speeches if event.get("player_id")]
+        speakers: List[str] = []
+        seen = set()
+        for event in speeches:
+            raw_pid = event.get("player_id")
+            if not raw_pid:
+                continue
+            pid = raw_pid.replace("player_", "P")
+            if pid in seen:
+                continue
+            seen.add(pid)
+            speakers.append(pid)
         latest = speeches[-1].get("content", "")
         latest_summary = latest[:60] + ("..." if len(latest) > 60 else "")
         return (
@@ -240,97 +269,281 @@ class GameEngine:
             f"投票前请围绕最新争议收束，最后一段焦点是：{latest_summary}"
         )
 
-    def select_discussion_participants(self, max_participants: int = 4) -> List[Dict[str, Any]]:
-        """选择性自由讨论：只选择需要回应/追问/收束的存活玩家。"""
-        alive = set(self.get_alive_player_ids())
-        day = self.round_number
-        speeches = [
+    def _current_day_speech_events(self, day: Optional[int] = None) -> List[Dict[str, Any]]:
+        current_day = day if day is not None else self.phase_manager.day_count
+        return [
             event for event in self.state.history
             if event.get("type") in ("public_speech", "speech")
-            and event.get("day", event.get("round_number")) == day
+            and event.get("day", event.get("day_count", event.get("round_number"))) == current_day
         ]
+
+    def _normalize_player_ref(self, raw_ref: Optional[str], alive_players: set[str]) -> Optional[str]:
+        if not raw_ref:
+            return None
+        text = str(raw_ref).strip()
+        if text in alive_players:
+            return text
+        match = re.search(r"(?:player_|[Pp])(\d+)$", text)
+        if not match:
+            return None
+        number = match.group(1)
+        candidates = [f"player_{number}", f"p{number}"]
+        for candidate in candidates:
+            if candidate in alive_players:
+                return candidate
+        return None
+
+    def _extract_speech_structured_info(self, speaker: str, content: str, alive_players: set[str]) -> Dict[str, Any]:
+        text = str(content or "").strip()
+        mentioned_targets: List[str] = []
+        for match in re.finditer(r"player_(\d+)|[Pp](\d+)", text):
+            target = self._normalize_player_ref(match.group(0), alive_players)
+            if not target:
+                continue
+            if target == speaker or target not in alive_players or target in mentioned_targets:
+                continue
+            mentioned_targets.append(target)
+
+        claims: List[str] = []
+        claim_patterns = [
+            (r"我(?:是|跳|起跳).{0,6}预言家", "seer"),
+            (r"我(?:是|跳).{0,6}女巫", "witch"),
+            (r"我(?:是|跳).{0,6}猎人", "hunter"),
+            (r"我(?:是|跳).{0,6}守卫", "guard"),
+            (r"我(?:是|就是|只是).{0,8}(?:平民|村民)", "villager"),
+        ]
+        for pattern, claim in claim_patterns:
+            if re.search(pattern, text, re.IGNORECASE):
+                claims.append(claim)
+
+        question_items: List[Dict[str, Any]] = []
+        for sentence in re.split(r"[。！？!?；;]", text):
+            sentence = sentence.strip()
+            if not sentence:
+                continue
+            is_question = ("?" in sentence or "？" in sentence or any(k in sentence for k in ("为什么", "能解释", "请解释", "怎么解释", "依据是什么", "动机是什么")))
+            if not is_question:
+                continue
+            targets = []
+            for match in re.finditer(r"player_(\d+)|[Pp](\d+)", sentence):
+                target = self._normalize_player_ref(match.group(0), alive_players)
+                if not target:
+                    continue
+                if target in alive_players and target != speaker and target not in targets:
+                    targets.append(target)
+            question_items.append({
+                "content": sentence[:120],
+                "targets": targets,
+            })
+
+        suspicion_targets: List[str] = []
+        suspicion_keywords = ("怀疑", "质疑", "可疑", "像狼", "是狼", "矛盾", "带票", "冲票", "不可信", "问题很大")
+        if any(keyword in text for keyword in suspicion_keywords):
+            suspicion_targets = [target for target in mentioned_targets if target != speaker]
+
+        vote_intent = None
+        vote_patterns = [
+            r"(?:投|归票|出掉|放逐|票给)\s*(player_\d+|[Pp]\d+)",
+            r"(?:我会投|我倾向投|我建议投)\s*(player_\d+|[Pp]\d+)",
+        ]
+        for pattern in vote_patterns:
+            vote_match = re.search(pattern, text, re.IGNORECASE)
+            if not vote_match:
+                continue
+            vote_intent = self._normalize_player_ref(vote_match.group(1), alive_players)
+            if vote_intent and vote_intent != speaker:
+                break
+        if vote_intent == speaker:
+            vote_intent = None
+
+        return {
+            "speaker": speaker,
+            "claims": claims,
+            "questions": question_items,
+            "vote_intent": vote_intent,
+            "mentioned_targets": mentioned_targets,
+            "suspicion_targets": suspicion_targets,
+        }
+
+    def _build_discussion_topics_from_speech(self, max_topics: int = 3) -> List[Dict[str, Any]]:
+        day = self.phase_manager.day_count
+        alive_players = set(self.get_alive_player_ids())
+        speeches = self._current_day_speech_events(day=day)
         if not speeches:
-            self.state.discussion_order = []
-            self.state.discussion_summary_speaker = None
             return []
 
-        accusation_counts: Dict[str, int] = {}
-        accusers: Dict[str, List[str]] = {}
+        structured_rows: List[Dict[str, Any]] = []
+        target_heat: Dict[str, int] = defaultdict(int)
+
         for event in speeches:
             speaker = event.get("speaker_id") or event.get("player_id")
-            content = str(event.get("content", ""))
-            if not speaker:
+            if not speaker or speaker not in alive_players:
                 continue
-            if not any(keyword in content for keyword in ("怀疑", "质疑", "可疑", "像狼", "是狼", "矛盾", "带票", "投")):
-                continue
-            mentioned_players = set(re.findall(r"player_\d+|p\d+", content, flags=re.IGNORECASE))
-            for match in re.findall(r"P(\d+)", content, flags=re.IGNORECASE):
-                if f"player_{match}" in alive:
-                    mentioned_players.add(f"player_{match}")
-                if f"p{match}" in alive:
-                    mentioned_players.add(f"p{match}")
-            normalized_targets = set()
-            for target in mentioned_players:
-                if target.startswith("p") and not target.startswith("player_"):
-                    suffix = target[1:]
-                    normalized_targets.add(target)
-                    normalized_targets.add(f"player_{suffix}")
-                else:
-                    normalized_targets.add(target)
-            for target in normalized_targets:
-                if target in alive and target != speaker:
-                    accusation_counts[target] = accusation_counts.get(target, 0) + 1
-                    accusers.setdefault(target, []).append(speaker)
+            structured = self._extract_speech_structured_info(
+                speaker=speaker,
+                content=str(event.get("content", "")),
+                alive_players=alive_players,
+            )
+            event["speech_structured"] = structured
+            structured_rows.append(structured)
 
-        if not accusation_counts:
+            for target in structured["suspicion_targets"]:
+                target_heat[target] += 3
+            for q in structured["questions"]:
+                for target in q.get("targets", []):
+                    target_heat[target] += 2
+            if structured["vote_intent"]:
+                target_heat[structured["vote_intent"]] += 1
+
+        topic_candidates: List[Dict[str, Any]] = []
+        for row in structured_rows:
+            speaker = row["speaker"]
+            for target in row["suspicion_targets"]:
+                topic_candidates.append({
+                    "speaker": speaker,
+                    "target": target,
+                    "intent": "challenge",
+                    "topic": f"{speaker.replace('player_', 'P')}质疑{target.replace('player_', 'P')}的发言与票型逻辑",
+                    "priority": 6 + target_heat.get(target, 0),
+                })
+            for question in row["questions"]:
+                for target in question.get("targets", []):
+                    topic_candidates.append({
+                        "speaker": speaker,
+                        "target": target,
+                        "intent": "question",
+                        "topic": question.get("content") or f"请{target.replace('player_', 'P')}解释刚才的关键表述",
+                        "priority": 5 + target_heat.get(target, 0),
+                    })
+            vote_target = row["vote_intent"]
+            if vote_target:
+                topic_candidates.append({
+                    "speaker": speaker,
+                    "target": vote_target,
+                    "intent": "push_vote",
+                    "topic": f"{speaker.replace('player_', 'P')}要求归票{vote_target.replace('player_', 'P')}，请被点名者回应",
+                    "priority": 4 + target_heat.get(vote_target, 0),
+                })
+
+        deduped: List[Dict[str, Any]] = []
+        seen_keys = set()
+        for candidate in sorted(topic_candidates, key=lambda item: (-item["priority"], item["speaker"], item["target"])):
+            if candidate["speaker"] == candidate["target"]:
+                continue
+            if candidate["speaker"] not in alive_players or candidate["target"] not in alive_players:
+                continue
+            key = (
+                candidate["speaker"],
+                candidate["target"],
+                candidate["intent"],
+                re.sub(r"\s+", " ", candidate["topic"]).strip().lower(),
+            )
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            deduped.append(candidate)
+            if len(deduped) >= max_topics:
+                break
+
+        topics: List[Dict[str, Any]] = []
+        for idx, item in enumerate(deduped):
+            topics.append({
+                "topic_id": f"day{day}_topic_{idx + 1}",
+                "day": day,
+                "speaker": item["speaker"],
+                "target": item["target"],
+                "intent": item["intent"],
+                "topic": item["topic"][:160],
+            })
+        return topics
+
+    def _build_discussion_turn_plan(self, topics: List[Dict[str, Any]], max_messages: int) -> List[Dict[str, Any]]:
+        day = self.phase_manager.day_count
+        alive_players = set(self.get_alive_player_ids())
+        turns: List[Dict[str, Any]] = []
+        max_count = max(1, max_messages)
+
+        def _append_turn(topic_index: int, turn_role: str, player_id: str, target: Optional[str], intent: str, topic_text: str) -> None:
+            turn_id = f"day{day}_topic{topic_index + 1}_{turn_role}_{len(turns) + 1}"
+            turns.append({
+                "turn_id": turn_id,
+                "day": day,
+                "topic_id": topics[topic_index]["topic_id"],
+                "topic_index": topic_index,
+                "player_id": player_id,
+                "target": target,
+                "intent": intent,
+                "topic": topic_text[:160],
+                "discussion_type": turn_role,
+                "status": "pending",
+            })
+
+        for topic_index, topic in enumerate(topics):
+            if len(turns) >= max_count:
+                break
+
+            challenger = topic["speaker"]
+            target = topic["target"]
+            topic_text = topic["topic"]
+            if challenger not in alive_players or target not in alive_players or challenger == target:
+                continue
+
+            _append_turn(topic_index, "challenge", challenger, target, topic["intent"], topic_text)
+            if len(turns) >= max_count:
+                break
+            _append_turn(topic_index, "defense", target, challenger, "defense", topic_text)
+            if len(turns) >= max_count:
+                break
+            # rebuttal 为可选回合：在配额允许时才加入
+            _append_turn(topic_index, "rebuttal", challenger, target, "rebuttal", topic_text)
+
+        return turns[:max_count]
+
+    def select_discussion_participants(self, max_participants: int = 4) -> List[Dict[str, Any]]:
+        """基于白天第一轮发言生成讨论topic和微回合计划。"""
+        max_topics = max(1, min(max_participants, 4))
+        max_messages = getattr(self.state, "discussion_max_messages", 8) or 8
+        topics = self._build_discussion_topics_from_speech(max_topics=max_topics)
+
+        if not topics:
+            self.state.discussion_topics = []
+            self.state.discussion_turns = []
             self.state.discussion_order = []
+            self.state.current_discussion_turn = None
             self.state.discussion_summary_speaker = None
             return []
 
-        participants: List[Dict[str, Any]] = []
-        selected = set()
-        ranked_targets = sorted(accusation_counts, key=lambda pid: (-accusation_counts[pid], pid))
+        turns = self._build_discussion_turn_plan(topics=topics, max_messages=max_messages)
+        self.state.discussion_topics = topics
+        self.state.discussion_turns = turns
+        # discussion_order 保持向后兼容：前端和旧逻辑仍按该字段读取
+        self.state.discussion_order = turns
+        self.state.current_discussion_turn = None
+        self.state.discussion_summary_speaker = None
+        return turns
 
-        for target in ranked_targets[:2]:
-            participants.append({
-                "player_id": target,
-                "discussion_type": "defend_self",
-                "target": accusers.get(target, [None])[0],
-                "reason": f"被{accusation_counts[target]}次质疑，优先回应",
-            })
-            selected.add(target)
+    def get_next_pending_discussion_turn(self) -> Optional[Dict[str, Any]]:
+        alive_players = set(self.get_alive_player_ids())
+        for turn in getattr(self.state, "discussion_turns", []):
+            if turn.get("status") == "done":
+                continue
+            if turn.get("player_id") not in alive_players:
+                continue
+            return turn
+        return None
 
-        for target in ranked_targets[:2]:
-            for accuser in accusers.get(target, []):
-                if accuser in alive and accuser not in selected and len(participants) < max_participants - 1:
-                    participants.append({
-                        "player_id": accuser,
-                        "discussion_type": "challenge",
-                        "target": target,
-                        "reason": f"向{target}追问",
-                    })
-                    selected.add(accuser)
-                    break
+    def mark_discussion_turn(self, turn_id: Optional[str], status: str = "done", content: str = "") -> None:
+        if not turn_id:
+            return
+        for turn in getattr(self.state, "discussion_turns", []):
+            if turn.get("turn_id") != turn_id:
+                continue
+            turn["status"] = status
+            turn["content"] = content[:240]
+            break
 
-        summary_speaker = next(
-            (pid for pid in reversed([e.get("player_id") or e.get("speaker_id") for e in speeches]) if pid in alive and pid not in selected),
-            None,
-        )
-        if summary_speaker and len(participants) < max_participants:
-            participants.append({
-                "player_id": summary_speaker,
-                "discussion_type": "summarize",
-                "target": None,
-                "reason": "系统指定唯一总结/收尾玩家",
-            })
-        elif participants:
-            participants[-1]["discussion_type"] = "summarize"
-            participants[-1]["reason"] = "系统指定唯一总结/收尾玩家"
-            summary_speaker = participants[-1]["player_id"]
-
-        self.state.discussion_order = participants
-        self.state.discussion_summary_speaker = summary_speaker
-        return participants
+    def all_discussion_turns_completed(self) -> bool:
+        return self.get_next_pending_discussion_turn() is None
     
     def reset_night_state(self) -> None:
         self.state.night_kill_target = None
@@ -877,27 +1090,40 @@ class GameEngine:
         self.state.votes = {}
     
     def set_speech_order(self, order: List[str]) -> None:
-        self.state.speech_order = order
-        self.state.current_speaker = order[0] if order else None
+        alive_set = set(self.get_alive_player_ids())
+        normalized_order = [pid for pid in order if pid in alive_set]
+        self.state.speech_order = normalized_order
+        self.state.current_speaker = self.get_next_pending_speech_player()
 
     def advance_speech(self) -> Optional[str]:
-        if not self.state.speech_order:
-            return None
-        
-        if self.state.current_speaker is None:
-            self.state.current_speaker = self.state.speech_order[0]
-            return self.state.current_speaker
-        
-        try:
-            current_index = self.state.speech_order.index(self.state.current_speaker)
-            if current_index < len(self.state.speech_order) - 1:
-                self.state.current_speaker = self.state.speech_order[current_index + 1]
-            else:
-                self.state.current_speaker = None
-        except ValueError:
-            self.state.current_speaker = None
-        
+        self.state.current_speaker = self.get_next_pending_speech_player()
         return self.state.current_speaker
+
+    def is_player_speech_done(self, player_id: str, day: Optional[int] = None) -> bool:
+        current_day = day if day is not None else self.phase_manager.day_count
+        for event in self.state.history:
+            if event.get("type") not in ("public_speech", "speech"):
+                continue
+            event_day = event.get("day", event.get("day_count", event.get("round_number")))
+            if event_day != current_day:
+                continue
+            if event.get("player_id") == player_id or event.get("speaker_id") == player_id:
+                return True
+        return False
+
+    def get_next_pending_speech_player(self) -> Optional[str]:
+        alive_set = set(self.get_alive_player_ids())
+        order = self.state.speech_order or self.get_alive_player_ids()
+        for player_id in order:
+            if player_id not in alive_set:
+                continue
+            if self.is_player_speech_done(player_id):
+                continue
+            return player_id
+        return None
+
+    def all_speech_turns_completed(self) -> bool:
+        return self.get_next_pending_speech_player() is None
     
     def get_player_info(self, player_id: str) -> Dict[str, Any]:
         player = self.state.players.get(player_id)
@@ -916,7 +1142,7 @@ class GameEngine:
     def add_event(self, event_type: str, **kwargs) -> None:
         event = {
             'type': event_type,
-            'round_number': self.round_number,
+            'round_number': self.phase_manager.day_count,
             'phase': phase_to_str(self.phase_manager.current_phase),
             **kwargs
         }
@@ -926,7 +1152,7 @@ class GameEngine:
                 event_type=event_type,
                 game_id=self.game_id,
                 player_id=kwargs.get("player_id") or kwargs.get("speaker_id") or kwargs.get("voter_id"),
-                day=kwargs.get("day", self.round_number),
+                day=kwargs.get("day", self.phase_manager.day_count),
                 payload=event,
                 visibility="public",
             )
@@ -954,8 +1180,8 @@ class GameEngine:
             'alive_players': self.get_alive_player_ids(),
             'eliminated_players': self.state.eliminated_players.copy(),
             'phase': self.phase_manager.current_phase.value,
-            'round_number': self.round_number,
-            'day_count': self.round_number,
+            'round_number': self.phase_manager.day_count,
+            'day_count': self.phase_manager.day_count,
             'game_history': public_history  # 只包含公开历史信息
         }
         
@@ -1017,7 +1243,7 @@ class GameEngine:
             true_state=self.state,
             player_id=player_id,
             phase=phase,
-            day=self.round_number,
+            day=self.phase_manager.day_count,
             public_history=self.get_public_history()
         )
         
@@ -1073,11 +1299,15 @@ class GameEngine:
             if action.target not in legal_targets:
                 errors.append(f"target '{action.target}' 不在合法目标列表中: {legal_targets}")
         
-        # 3. 校验speak动作必须包含非空的public_message
-        if action.action_type == ActionType.SPEAK:
+        # 3. 校验发言/讨论动作必须包含非空public_message
+        is_speech_like = action.action_type in (ActionType.SPEAK, ActionType.DISCUSS)
+        if is_speech_like:
             if not action.public_message or action.public_message.strip() == "":
-                errors.append("speak行动必须包含非空的public_message字段")
-        
+                errors.append("speak/discuss行动必须包含非空的public_message字段")
+
+        if action.action_type == ActionType.DISCUSS and self.phase_manager.current_phase != GamePhase.DISCUSSION:
+            errors.append("discuss行动仅允许在discussion阶段执行")
+
         # 4. 校验玩家是否存在且存活
         player = self.state.players.get(action.player_id)
         if not player:
@@ -1089,6 +1319,30 @@ class GameEngine:
             and self.state.pending_hunter_shooter == action.player_id
         ):
             errors.append(f"玩家 {action.player_id} 已死亡，无法执行行动")
+
+        # 5. 发言阶段：严格一人一次、按顺序发言
+        if self.phase_manager.current_phase == GamePhase.SPEECH and action.action_type in (ActionType.SPEAK, ActionType.DISCUSS, ActionType.PASS):
+            expected_speaker = self.state.current_speaker or self.get_next_pending_speech_player()
+            if expected_speaker and action.player_id != expected_speaker:
+                errors.append(f"当前应由 {expected_speaker} 发言，收到 {action.player_id}")
+            if self.is_player_speech_done(action.player_id):
+                errors.append(f"{action.player_id} 在第{self.phase_manager.day_count}天已完成发言，不允许重复发言")
+
+        # 6. 自由讨论阶段：严格按照预设turn顺序
+        if self.phase_manager.current_phase == GamePhase.DISCUSSION and action.action_type in (ActionType.SPEAK, ActionType.DISCUSS, ActionType.PASS):
+            next_turn = self.get_next_pending_discussion_turn()
+            if not next_turn:
+                errors.append("当前无待执行的讨论回合")
+            else:
+                if action.player_id != next_turn.get("player_id"):
+                    errors.append(
+                        f"当前讨论回合应由 {next_turn.get('player_id')} 发言，收到 {action.player_id}"
+                    )
+                action_turn_id = getattr(action, "discussion_turn_id", None)
+                if action_turn_id and action_turn_id != next_turn.get("turn_id"):
+                    errors.append(
+                        f"讨论回合ID不匹配：期望 {next_turn.get('turn_id')}，收到 {action_turn_id}"
+                    )
         
         return len(errors) == 0, errors
     
@@ -1181,18 +1435,63 @@ class GameEngine:
                 self.cast_vote(action.player_id, action.target)
                 return True
             
-            elif action.action_type == ActionType.SPEAK:
+            elif action.action_type in (ActionType.SPEAK, ActionType.DISCUSS):
                 if action.public_message:
                     is_discussion = self.phase_manager.current_phase == GamePhase.DISCUSSION
-                    self.add_event(
-                        'discussion' if is_discussion else 'public_speech',
-                        player_id=action.player_id,
-                        speaker_id=action.player_id,
-                        target_id=action.target,
-                        discussion_type=getattr(action, "discussion_type", None),
-                        content=action.public_message,
-                        day=self.round_number
-                    )
+                    if is_discussion:
+                        next_turn = self.get_next_pending_discussion_turn()
+                        discussion_type = getattr(action, "discussion_type", None) or (next_turn or {}).get("discussion_type") or "challenge"
+                        intent = getattr(action, "intent", None) or (next_turn or {}).get("intent") or "question"
+                        topic = getattr(action, "topic", None) or (next_turn or {}).get("topic") or "围绕当日争议进行讨论"
+                        turn_id = getattr(action, "discussion_turn_id", None) or (next_turn or {}).get("turn_id")
+                        target_id = action.target or (next_turn or {}).get("target")
+                        topic_id = (next_turn or {}).get("topic_id")
+
+                        self.add_event(
+                            'discussion',
+                            player_id=action.player_id,
+                            speaker_id=action.player_id,
+                            target_id=target_id,
+                            discussion_type=discussion_type,
+                            intent=intent,
+                            topic=topic,
+                            topic_id=topic_id,
+                            turn_id=turn_id,
+                            content=action.public_message,
+                            day=self.phase_manager.day_count
+                        )
+                        self.mark_discussion_turn(turn_id, status="done", content=action.public_message)
+                        if self.game_id and self.logger:
+                            self.logger.log_event(
+                                event_type="DISCUSSION_TURN",
+                                game_id=self.game_id,
+                                player_id=action.player_id,
+                                day=self.phase_manager.day_count,
+                                phase=self.phase_manager.current_phase.value,
+                                payload={
+                                    "speaker": action.player_id,
+                                    "target": target_id,
+                                    "intent": intent,
+                                    "topic": topic,
+                                    "content": action.public_message,
+                                    "turn_id": turn_id,
+                                    "topic_id": topic_id,
+                                },
+                                visibility="public",
+                            )
+                    else:
+                        self.add_event(
+                            'public_speech',
+                            player_id=action.player_id,
+                            speaker_id=action.player_id,
+                            target_id=action.target,
+                            discussion_type=getattr(action, "discussion_type", None),
+                            intent=getattr(action, "intent", None),
+                            topic=getattr(action, "topic", None),
+                            content=action.public_message,
+                            day=self.phase_manager.day_count
+                        )
+                        self.advance_speech()
                     self.message_bus.broadcast_message(
                         MessageType.PUBLIC_SPEECH,
                         sender_id=action.player_id,
@@ -1201,15 +1500,55 @@ class GameEngine:
                     return True
 
             elif action.action_type == ActionType.PASS and self.phase_manager.current_phase == GamePhase.DISCUSSION:
+                next_turn = self.get_next_pending_discussion_turn()
+                if not next_turn:
+                    return False
+                content = action.public_message or "我暂时没有补充"
+                turn_id = next_turn.get("turn_id")
                 self.add_event(
                     'discussion',
                     player_id=action.player_id,
                     speaker_id=action.player_id,
-                    target_id=None,
-                    discussion_type=getattr(action, "discussion_type", "abstain_comment"),
-                    content=action.public_message or "我暂时没有补充",
-                    day=self.round_number
+                    target_id=next_turn.get("target"),
+                    discussion_type=next_turn.get("discussion_type", "pass"),
+                    intent=next_turn.get("intent", "abstain"),
+                    topic=next_turn.get("topic"),
+                    topic_id=next_turn.get("topic_id"),
+                    turn_id=turn_id,
+                    content=content,
+                    day=self.phase_manager.day_count
                 )
+                self.mark_discussion_turn(turn_id, status="done", content=content)
+                if self.game_id and self.logger:
+                    self.logger.log_event(
+                        event_type="DISCUSSION_TURN",
+                        game_id=self.game_id,
+                        player_id=action.player_id,
+                        day=self.phase_manager.day_count,
+                        phase=self.phase_manager.current_phase.value,
+                        payload={
+                            "speaker": action.player_id,
+                            "target": next_turn.get("target"),
+                            "intent": next_turn.get("intent", "abstain"),
+                            "topic": next_turn.get("topic"),
+                            "content": content,
+                            "turn_id": turn_id,
+                            "topic_id": next_turn.get("topic_id"),
+                        },
+                        visibility="public",
+                    )
+                return True
+
+            elif action.action_type == ActionType.PASS and self.phase_manager.current_phase == GamePhase.SPEECH:
+                content = action.public_message or "我暂时没有补充"
+                self.add_event(
+                    'public_speech',
+                    player_id=action.player_id,
+                    speaker_id=action.player_id,
+                    content=content,
+                    day=self.phase_manager.day_count
+                )
+                self.advance_speech()
                 return True
             
             elif action.action_type == ActionType.PASS:
@@ -1235,7 +1574,7 @@ class GameEngine:
             game_id=self.game_id,
             true_state=self.state,
             phase=self.phase_manager.current_phase.value,
-            day=self.round_number,
+            day=self.phase_manager.day_count,
             public_history=self.get_public_history(),
             view_mode=view_mode,
             viewer_id=viewer_id

@@ -1,0 +1,560 @@
+{
+  "agent_id": "agent_suyue_016",
+  "self_lessons": [
+    {
+      "lesson_id": "1595",
+      "content": "[villager] 投票前检查证据：投票证据不足（1条），理由'P2在首日质疑P1动机却投票P6，票型矛盾；P1被预言家查杀出局后，P2仍回避认可P9，行为符合狼人抗推好人的特征，故投票出局验证。'",
+      "source_games": [
+        "ca918e07"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T10:19:13.626628",
+      "last_used_at": "2026-06-04T02:25:36.450625",
+      "times_used": 2035
+    },
+    {
+      "lesson_id": "1365",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P1票型从P2跳跃到P4，且忽略P6P9同样弃票，转移焦点明显；被多人质疑后辩解矛盾，抗推好人嫌疑大，故投P1出局验证。'",
+      "source_games": [
+        "e5a9f8b6"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T09:15:52.031582",
+      "last_used_at": "2026-06-04T02:25:36.450015",
+      "times_used": 1616
+    },
+    {
+      "lesson_id": "1596",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P6首日投被查杀的P9，次日投质疑P9的P2，票型跳跃；次日投票时是最后一个跟投P2，缺乏独立判断，解释未能完全消除矛盾，故投P6出局验证。'",
+      "source_games": [
+        "ca918e07"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T10:19:13.637339",
+      "last_used_at": "2026-06-03T05:44:01.071897",
+      "times_used": 1392
+    },
+    {
+      "lesson_id": "691",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'auto generated fake LLM action'",
+      "source_games": [
+        "372acda9"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T08:36:44.770645",
+      "last_used_at": "2026-05-30T23:40:30.985286",
+      "times_used": 2588
+    },
+    {
+      "lesson_id": "1887",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P3前一天称被P2打动，但P2第一天已出局，时间线错误；解释为口误后转而攻击弃票玩家P4/P6，有转移焦点嫌疑，故投票出局验证。'",
+      "source_games": [
+        "292d69e2"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T04:29:54.946426",
+      "last_used_at": null,
+      "times_used": 152
+    },
+    {
+      "lesson_id": "1972",
+      "content": "[seer] 投票前检查证据：投票证据不足（0条），理由'P3在对话中多次转移焦点，回避具体质疑，嫌疑上升，为了推进共识，投票出局验证。'",
+      "source_games": [
+        "a735fb08"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T05:12:54.967950",
+      "last_used_at": null,
+      "times_used": 123
+    },
+    {
+      "lesson_id": "1973",
+      "content": "[seer] 投票前检查证据：完全无证据投票，理由'P2首日跟票出P3，次日又跟票投P1，行为反复且缺乏独立分析，有狼人抗推好人的嫌疑'不足以支撑投票决策",
+      "source_games": [
+        "a735fb08"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T05:12:55.049950",
+      "last_used_at": "2026-06-03T07:21:58.492250",
+      "times_used": 126
+    },
+    {
+      "lesson_id": "1974",
+      "content": "[seer] 投票前检查证据：投票证据不足（0条），理由'查验确认P2为狼人，必须投票出局以保护好人阵营。'",
+      "source_games": [
+        "a735fb08"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T05:12:55.133496",
+      "last_used_at": "2026-06-03T06:05:22.220647",
+      "times_used": 127
+    },
+    {
+      "lesson_id": "1975",
+      "content": "[seer] 投票前检查证据：投票证据不足（0条），理由'P4的质疑逻辑清晰，P6对P4双标的追问未给出合理回应，且P6与P4互投中P4视角更可信，因此投P6出局以验证身份。'",
+      "source_games": [
+        "a735fb08"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T05:12:55.269006",
+      "last_used_at": null,
+      "times_used": 120
+    },
+    {
+      "lesson_id": "1976",
+      "content": "[seer] 投票前检查证据：投票证据不足（0条），理由'根据查验和投票历史，P5是守卫，P6持续攻击P5且理由模糊，更可能是狼人，因此投P6以保护好人阵营。'",
+      "source_games": [
+        "a735fb08"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T05:12:55.361671",
+      "last_used_at": "2026-06-03T06:05:22.220945",
+      "times_used": 125
+    },
+    {
+      "lesson_id": "2085",
+      "content": "[seer] 投票前检查证据：投票证据不足（0条），理由'P3在发言中反复质疑我跟风，却回避核心问题，且投票给我，行为有转移焦点之嫌，因此投P3以验证其身份。'",
+      "source_games": [
+        "bb9cbd56"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T06:10:06.107040",
+      "last_used_at": null,
+      "times_used": 98
+    },
+    {
+      "lesson_id": "2086",
+      "content": "[seer] 投票前检查证据：投票证据不足（0条），理由'第2天多数玩家已投票给P2，票型显示P2在首日有矛盾行为（质疑他人但投票不一致），且P2今日未投票，为推进共识出局验证身份。'",
+      "source_games": [
+        "bb9cbd56"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T06:10:06.120340",
+      "last_used_at": null,
+      "times_used": 97
+    },
+    {
+      "lesson_id": "2087",
+      "content": "[seer] 投票前检查证据：投票证据不足（0条），理由'P4行为矛盾且未解释票型变化，P5防守合理且身份可信，为保护好人避免误伤，投票出P4验证身份。'",
+      "source_games": [
+        "bb9cbd56"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T06:10:06.132860",
+      "last_used_at": "2026-06-03T06:34:37.231427",
+      "times_used": 100
+    },
+    {
+      "lesson_id": "2185",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P1多次转移焦点至P3/P4，且误引P12发言，行为可疑，建议投票观察。'",
+      "source_games": [
+        "d5aa79c6"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T07:27:02.949749",
+      "last_used_at": null,
+      "times_used": 77
+    },
+    {
+      "lesson_id": "2186",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P3昨天投票P1后今天转向P6，但并未解释为何改变怀疑对象，行为前后矛盾；同时P3被多人质疑逻辑脱节，值得投票验证身份。'",
+      "source_games": [
+        "d5aa79c6"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T07:27:02.960244",
+      "last_used_at": "2026-06-03T08:22:40.955518",
+      "times_used": 94
+    },
+    {
+      "lesson_id": "2281",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2跳平民却同时指责P1和P6，逻辑前后矛盾，且被多人质疑转移焦点，投票出局验证身份合理。'",
+      "source_games": [
+        "3e74681e"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:23:19.109852",
+      "last_used_at": "2026-06-04T02:25:36.450925",
+      "times_used": 65
+    },
+    {
+      "lesson_id": "2282",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P4在第二天投票给P2后没有解释自己的转变，且今天多人投票给他，行为可疑，为了推动共识先出局验证。'",
+      "source_games": [
+        "3e74681e"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:23:19.128954",
+      "last_used_at": null,
+      "times_used": 44
+    },
+    {
+      "lesson_id": "2283",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P6两天票型从P2跳到P1，面对质疑却回避解释自身矛盾，反而转移焦点到P12，行为更像抗推好人的狼人，今天出他验证身份最合理。'",
+      "source_games": [
+        "3e74681e"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:23:19.148546",
+      "last_used_at": "2026-06-03T08:50:42.146991",
+      "times_used": 63
+    },
+    {
+      "lesson_id": "0d13f459_vote_2095",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P1首发锁定未发言的P2动机可疑，面对质疑转移焦点到P8，行为像抗推好人的狼人，今天投票出他验证身份。'",
+      "source_games": [
+        "0d13f459"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T10:54:27.004462",
+      "last_used_at": null,
+      "times_used": 0
+    },
+    {
+      "lesson_id": "0d13f459_vote_9248",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2首日投票P1后沉默，次日转移焦点到P3和P8，行为可疑，且已有多人投票，出局验证身份合理。'",
+      "source_games": [
+        "0d13f459"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T10:54:27.018728",
+      "last_used_at": null,
+      "times_used": 0
+    }
+  ],
+  "role_lessons": {
+    "villager": [],
+    "seer": [],
+    "witch": [],
+    "guard": [],
+    "hunter": [],
+    "werewolf": []
+  },
+  "opponent_style_memory": {
+    "agent_yanxi_005": {
+      "agent_id": "agent_yanxi_005",
+      "observed_style": {},
+      "notes": [
+        "agg=0.0, echo=0.0, init=0.0, indep=0.5"
+      ],
+      "evidence": [],
+      "games_observed": 10947,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_ruoli_012": {
+      "agent_id": "agent_ruoli_012",
+      "observed_style": {
+        "aggression": 0.0,
+        "echo_tendency": 0.0,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.5,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.22, echo=0.22, init=0.0, indep=0.0",
+        "agg=0.0, echo=0.0, init=0.0, indep=0.5"
+      ],
+      "evidence": [],
+      "games_observed": 636,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_zhixu_013": {
+      "agent_id": "agent_zhixu_013",
+      "observed_style": {
+        "aggression": 0.07,
+        "echo_tendency": 0.14,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.33, echo=0.08, init=0.0, indep=1.0",
+        "agg=0.07, echo=0.14, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1711,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_jingye_017": {
+      "agent_id": "agent_jingye_017",
+      "observed_style": {
+        "aggression": 0.11,
+        "echo_tendency": 0.11,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.62, echo=0.19, init=0.0, indep=0.8",
+        "agg=0.11, echo=0.11, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 96,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_hechuan_007": {
+      "agent_id": "agent_hechuan_007",
+      "observed_style": {},
+      "notes": [
+        "agg=0.06, echo=0.12, init=1.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1674,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_shiyu_006": {
+      "agent_id": "agent_shiyu_006",
+      "observed_style": {},
+      "notes": [
+        "agg=0.65, echo=1.0, init=0.24, indep=0.5"
+      ],
+      "evidence": [],
+      "games_observed": 1802,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_wenlan_015": {
+      "agent_id": "agent_wenlan_015",
+      "observed_style": {
+        "aggression": 0.07,
+        "echo_tendency": 0.14,
+        "claim_tendency": 0.14,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.71, echo=1.0, init=0.0, indep=0.83",
+        "agg=0.07, echo=0.14, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1664,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_fengjin_018": {
+      "agent_id": "agent_fengjin_018",
+      "observed_style": {
+        "aggression": 0.07,
+        "echo_tendency": 0.13,
+        "claim_tendency": 0.07,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.67, echo=1.0, init=0.0, indep=1.0",
+        "agg=0.07, echo=0.13, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1666,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_cangwu_009": {
+      "agent_id": "agent_cangwu_009",
+      "observed_style": {
+        "aggression": 0.0,
+        "echo_tendency": 0.0,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.5,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.0, echo=0.0, init=0.0, indep=0.5"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_yunqi_010": {
+      "agent_id": "agent_yunqi_010",
+      "observed_style": {
+        "aggression": 0.06,
+        "echo_tendency": 0.12,
+        "claim_tendency": 0.06,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.06, echo=0.12, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_jianming_011": {
+      "agent_id": "agent_jianming_011",
+      "observed_style": {
+        "aggression": 0.09,
+        "echo_tendency": 0.09,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.09, echo=0.09, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_hanling_014": {
+      "agent_id": "agent_hanling_014",
+      "observed_style": {
+        "aggression": 0.07,
+        "echo_tendency": 0.14,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.07, echo=0.14, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_minghe_019": {
+      "agent_id": "agent_minghe_019",
+      "observed_style": {
+        "aggression": 0.06,
+        "echo_tendency": 0.11,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.06, echo=0.11, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_changxiao_020": {
+      "agent_id": "agent_changxiao_020",
+      "observed_style": {
+        "aggression": 0.09,
+        "echo_tendency": 0.09,
+        "claim_tendency": 0.18,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.09, echo=0.09, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    }
+  },
+  "recent_game_summaries": [
+    {
+      "summary": "{\"game_id\": \"e1b63b18\", \"role\": \"seer\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "e1b63b18",
+      "role": "seer",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"2ffc4b98\", \"role\": \"witch\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(4)大于等于好人数量(4)\"}",
+      "game_id": "2ffc4b98",
+      "role": "witch",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"91dc8e1f\", \"role\": \"unknown\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(4)大于等于好人数量(4)\"}",
+      "game_id": "91dc8e1f",
+      "role": "unknown",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"65146ef7\", \"role\": \"witch\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(4)大于等于好人数量(3)\"}",
+      "game_id": "65146ef7",
+      "role": "witch",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(3)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"fdd4cc02\", \"role\": \"witch\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(3)大于等于好人数量(3)\"}",
+      "game_id": "fdd4cc02",
+      "role": "witch",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(3)大于等于好人数量(3)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"9b3b37b1\", \"role\": \"werewolf\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "9b3b37b1",
+      "role": "werewolf",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"24cd1aa3\", \"role\": \"werewolf\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "24cd1aa3",
+      "role": "werewolf",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"a735fb08\", \"role\": \"seer\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(3)大于等于好人数量(3)\"}",
+      "game_id": "a735fb08",
+      "role": "seer",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(3)大于等于好人数量(3)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"bb9cbd56\", \"role\": \"seer\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(4)大于等于好人数量(4)\"}",
+      "game_id": "bb9cbd56",
+      "role": "seer",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "game_id": "0d13f459",
+      "role": "werewolf",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)"
+    }
+  ],
+  "metrics_history": [
+    {
+      "game_id": "0d13f459",
+      "role": "werewolf",
+      "total_issues": 2,
+      "vote_issues": 2,
+      "leak_issues": 0,
+      "skill_issues": 0,
+      "timestamp": "2026-06-04T10:54:27.031808"
+    }
+  ],
+  "games_played": 1
+}

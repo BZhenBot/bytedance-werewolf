@@ -124,7 +124,7 @@ Observation → MemoryRetrieval → ReasoningPipeline → RolePolicy.plan()
 - 支持 `--num-games 50/100` 的大规模实验
 - ThreadPoolExecutor 并行执行
 - 自动聚合统计和跨局分析
-- 示例命令：`python run_batch_games.py --num-games 50 --max-workers 4 --use-real-llm`
+- 示例命令：`python run_batch_games.py --num-games 50 --max-workers 4 --use-real-llm --confirm-real-llm-cost-and-writes`
 
 ## 3.5 前端观战 UI
 

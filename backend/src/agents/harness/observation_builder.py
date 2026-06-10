@@ -50,10 +50,17 @@ class ObservationBuilder:
 
         public_state = self._build_public_state(public_history, true_state, day)
         private_state = self._build_private_state(role, true_state, player_id, phase)
-        discussion_item = next(
-            (item for item in getattr(true_state, "discussion_order", []) if item.get("player_id") == player_id),
-            {},
-        )
+        current_discussion_turn = getattr(true_state, "current_discussion_turn", None) or {}
+        if current_discussion_turn.get("player_id") == player_id:
+            discussion_item = current_discussion_turn
+        else:
+            discussion_item = next(
+                (
+                    item for item in getattr(true_state, "discussion_order", [])
+                    if item.get("player_id") == player_id and item.get("status") != "done"
+                ),
+                {},
+            )
         discussion_summary_speaker = getattr(true_state, "discussion_summary_speaker", None) or ""
 
         return AgentObservation(
@@ -74,6 +81,10 @@ class ObservationBuilder:
                 **(identity_state or {}),
                 "discussion_type": discussion_item.get("discussion_type", ""),
                 "discussion_target": discussion_item.get("target"),
+                "discussion_intent": discussion_item.get("intent", ""),
+                "discussion_topic": discussion_item.get("topic", ""),
+                "discussion_turn_id": discussion_item.get("turn_id"),
+                "discussion_turn_type": discussion_item.get("discussion_type", ""),
                 "discussion_summary_speaker": discussion_summary_speaker,
             },
             long_term_memory=long_term_memory or {},
@@ -179,7 +190,7 @@ class ObservationBuilder:
         messages = []
         for event in reversed(public_history):
             event_type = event.get("type")
-            if event_type in ("public_speech", "speech"):
+            if event_type in ("public_speech", "speech", "discussion"):
                 content = event.get("content", "")
                 speaker = event.get("speaker_id", event.get("player_id", "unknown"))
                 summary = f"{speaker}: {content[:80]}..." if len(content) > 80 else f"{speaker}: {content}"

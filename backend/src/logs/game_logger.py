@@ -1,5 +1,5 @@
 from typing import Dict, Optional, Any, List
-from datetime import datetime
+from datetime import datetime, timezone
 from ..game.role_manager import Role
 from ..game.phase_manager import GamePhase, NightPhase
 import json
@@ -15,6 +15,10 @@ from ..db.repositories import (
 
 
 logger = logging.getLogger(__name__)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class DateTimeEncoder(json.JSONEncoder):
@@ -90,7 +94,7 @@ class GameLogger:
                     winner=entry.get("winner"),
                     win_reason=entry.get("reason") or entry.get("win_reason"),
                     summary=entry,
-                    ended_at=datetime.utcnow(),
+                    ended_at=_utcnow(),
                 )
 
         safe_db_write(write)

@@ -5,6 +5,7 @@ AI 狼人杀 Multi-Agent Arena 是一个基于 FastAPI、React 和多 Agent Harn
 
 ## 核心亮点
 - `backend/src/db/` 新增 SQLite 持久化层，默认写入 `data/werewolf_arena.db`。
+- `backend/src/agents/registry/` 提供 Agent 库，开局可选择参赛 Agent，角色仍由规则随机分配。
 - `backend/src/logs/game_logger.py` 将结构化 JSON 日志同步写入 `game_events`。
 - `backend/src/agents/harness/agent_harness.py` 记录 `agent_decision/action_repair/action_fallback`，并把长期记忆注入 prompt。
 - `frontend/src/components/history/HistoryPage.js` 和 `frontend/src/components/memory/MemoryPage.js` 提供答辩演示入口。
@@ -15,7 +16,10 @@ AI 狼人杀 Multi-Agent Arena 是一个基于 FastAPI、React 和多 Agent Harn
 - 评测：`backend/scripts/run_batch_games.py` 生成 JSON 与 Markdown 报告。
 
 ## 数据库持久化能力
-已实现表：`games`、`game_events`、`agent_memories`、`agent_memory_usage`，定义在 `backend/src/db/models.py`。初始化命令为 `cd backend && python3 -m src.db.init_db`。
+已实现表：`games`、`game_events`、`agent_definitions`、`game_agent_assignments`、`agent_memories`、`agent_memory_usage`，定义在 `backend/src/db/models.py`。初始化命令为 `cd backend && python3 -m src.db.init_db`。
+
+## Agent 库与身份边界
+`backend/src/agents/registry/default_agents.json` 维护可参赛 Agent。开局时 `seat/player_id` 与 `agent_id` 绑定并写入 `game_agent_assignments`；`role` 仍由 `RoleManager` 随机分配，不随 Agent 固定。`AgentHarness` 的长期记忆读写使用跨局 `agent_id`，避免把本局 `player_id` 或座位当作 memory key。
 
 ## 历史回放能力
 History API 位于 `backend/src/api/app.py`：
@@ -48,7 +52,7 @@ History API 位于 `backend/src/api/app.py`：
 报告额外包含 `event_metrics`：`vote_count`、`abstain_count`、`vote_result_count`、`vote_tie_count`、`hunter_shoot_count`。
 
 ## 前端演示入口
-`frontend/src/App.js` 顶部新增：`Live Game`、`History`、`Agent Memory`、`Reports / Evaluation`。
+`frontend/src/App.js` 顶部新增：`Live Game`、`History`、`Agent Memory`、`Reports / Evaluation`。`frontend/src/components/AgentSelector.js` 在开局前展示 Agent 库并提交 `agent_ids`。
 
 ## 如何运行
 ```bash

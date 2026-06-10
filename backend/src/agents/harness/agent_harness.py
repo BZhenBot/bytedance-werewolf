@@ -15,6 +15,7 @@ Observation → Memory → Analysis → Plan → LLM → Parse → Validate → 
 import time
 import json
 import hashlib
+import re
 from typing import Optional, Any
 
 from .schemas import (
@@ -73,6 +74,7 @@ class AgentHarness:
         self.memory_retriever = MemoryRetriever(self.persistent_memory)
         self.memory_consolidator = MemoryConsolidator(self.persistent_memory)
         self.current_assignment: Optional[GameSeatAssignment] = None
+        self.agent_metadata: dict[str, dict[str, Any]] = {}
 
         # 统一 FallbackPolicy (P0-6)
         self.fallback_policy = FallbackPolicy(
@@ -84,6 +86,10 @@ class AgentHarness:
     def set_seat_assignment(self, assignment: GameSeatAssignment):
         """设置当前局的座位分配"""
         self.current_assignment = assignment
+
+    def set_agent_metadata(self, metadata: dict[str, dict[str, Any]]):
+        """设置 agent 元信息（name/persona/speech_style/default_profile）"""
+        self.agent_metadata = dict(metadata or {})
 
     def get_agent_id(self, player_id: str) -> str:
         """获取 player_id 对应的 agent_id"""
@@ -165,7 +171,7 @@ class AgentHarness:
         # ================================================================
         # Stage 2: Memory Update
         # ================================================================
-        memory = self.memory_store.get(player_id)
+        memory = self.memory_store.get(agent_id)
         memory = self.memory_updater.update(memory, observation, public_history)
 
         if self.logger:
@@ -210,6 +216,7 @@ class AgentHarness:
             raw_output, observation, memory, action_parser,
             true_state, phase,
         )
+        action = self._enforce_public_message_safety(action, observation, memory)
 
         # ================================================================
         # Stage 7: Build Decision Trace
@@ -234,6 +241,9 @@ class AgentHarness:
             "target": action.target if hasattr(action, 'target') else action.get("target"),
             "public_message": action.public_message if hasattr(action, 'public_message') else action.get("public_message"),
             "discussion_type": getattr(action, "discussion_type", None) if hasattr(action, "discussion_type") else action.get("discussion_type"),
+            "intent": getattr(action, "intent", None) if hasattr(action, "intent") else action.get("intent"),
+            "topic": getattr(action, "topic", None) if hasattr(action, "topic") else action.get("topic"),
+            "discussion_turn_id": getattr(action, "discussion_turn_id", None) if hasattr(action, "discussion_turn_id") else action.get("discussion_turn_id"),
             "reason_summary": action.reason_summary if hasattr(action, 'reason_summary') else action.get("reason_summary", ""),
             "is_fallback": fallback_used,
             "action_source": action_source,
@@ -304,7 +314,7 @@ class AgentHarness:
         # Stage 8: Update Memory with Action Result
         # ================================================================
         memory = self.memory_updater.apply_action_result(memory, trace)
-        self.memory_store.save(player_id, memory)
+        self.memory_store.save(agent_id, memory)
 
         return {
             "action": action,
@@ -327,16 +337,53 @@ class AgentHarness:
         """构建 identity_state for AgentObservation，包含 profile"""
         identity = self.identity_manager.get_identity(agent_id)
         profile = self.profile_manager.get_or_create(agent_id)
+        metadata = self.agent_metadata.get(agent_id, {})
+        effective_style = self._build_effective_profile_style(profile, metadata)
+        profile_dict = profile.to_dict() if profile else {"agent_id": agent_id, "style": {}}
+        profile_dict["style"] = effective_style
 
         result = {
             "agent_id": agent_id,
             "generation": identity.generation if identity else 1,
             "profile_version": identity.profile_version if identity else "1.0",
-            "profile": profile.to_dict() if profile else {},
+            "profile": profile_dict,
+            "agent_name": metadata.get("name") or metadata.get("display_name") or "",
+            "persona": metadata.get("persona") or "",
+            "speech_style": metadata.get("speech_style") or effective_style.get("speech_style", "analytical"),
+            "strategy_tags": list(metadata.get("strategy_tags", []) or []),
         }
         if identity and identity.display_name:
             result["display_name"] = identity.display_name
         return result
+
+    def _build_effective_profile_style(self, profile, metadata: dict[str, Any]) -> dict[str, Any]:
+        """当持久画像仍是默认值时，注入注册表 default_profile / speech_style"""
+        base_style = dict(getattr(profile, "style", {}) or {})
+        for key in ("aggression", "risk_tolerance", "claim_tendency", "vote_independence", "cooperation"):
+            if key not in base_style:
+                base_style[key] = 0.5
+        if "speech_style" not in base_style:
+            base_style["speech_style"] = "analytical"
+
+        is_neutral = (
+            base_style.get("speech_style", "analytical") == "analytical"
+            and all(abs(float(base_style.get(k, 0.5)) - 0.5) < 1e-6 for k in (
+                "aggression", "risk_tolerance", "claim_tendency", "vote_independence", "cooperation"
+            ))
+        )
+        if not is_neutral:
+            return base_style
+
+        seeded = dict(base_style)
+        default_profile = metadata.get("default_profile", {}) or {}
+        for key in ("aggression", "risk_tolerance", "claim_tendency", "vote_independence", "cooperation"):
+            value = default_profile.get(key)
+            if isinstance(value, (int, float)):
+                seeded[key] = max(0.0, min(1.0, float(value)))
+        speech_style = metadata.get("speech_style")
+        if isinstance(speech_style, str) and speech_style:
+            seeded["speech_style"] = speech_style
+        return seeded
 
     def _normalize_action_source(self, source: str) -> str:
         mapping = {
@@ -406,6 +453,19 @@ class AgentHarness:
         """
         role = obs.role
         phase = obs.phase
+        seat = obs.player_id.replace("player_", "")
+        identity = obs.identity_state or {}
+        persona = identity.get("persona") or ""
+        speech_style = identity.get("speech_style") or identity.get("profile", {}).get("style", {}).get("speech_style", "analytical")
+        style_guidance_map = {
+            "analytical": "发言结构化：先结论、再证据、后归票。",
+            "aggressive": "发言直接有压迫感，主动点名追问，结论要明确。",
+            "cautious": "措辞稳健，区分确定与不确定，避免过早绝对化。",
+            "diplomatic": "语气温和，先找共识再指出分歧，推动协作。",
+            "reserved": "表达精炼，聚焦1-2个重点，不做冗长铺陈。",
+            "direct": "短句清晰，直接给出立场与投票倾向。",
+        }
+        style_guidance = style_guidance_map.get(str(speech_style), style_guidance_map["analytical"])
 
         # 角色核心铁律 — 最多3条，按重要性排序
         role_rules = {
@@ -444,8 +504,12 @@ class AgentHarness:
 
         parts = [
             f"你是{obs.role}({obs.team}阵营)，当前{phase}阶段。输出JSON。",
+            f"你的本局固定座位是 P{seat}（player_id={obs.player_id}）。绝不能自称其他座位（例如 P12）。",
             "",
         ]
+        if persona:
+            parts.append(f"- 你的长期人格标签：{persona}")
+        parts.append(f"- 你的发言风格要求：{style_guidance}")
         for r in rules:
             parts.append(f"- {r}")
 
@@ -466,6 +530,11 @@ class AgentHarness:
             parts.append("输出格式（发言阶段，field名严格为action_type，不是actions/action）:")
             parts.append('{"action_type":"speak","public_message":"具体发言内容（50-200字中文）","reason_summary":"内部推理（不公开）"}')
             parts.append("public_message必须包含你的实际发言，不能为空")
+        elif phase == "discussion":
+            parts.append("输出格式（自由讨论阶段，短发言且必须围绕topic）:")
+            parts.append('{"action_type":"discuss","target":"对话对象player_id","intent":"challenge/defense/rebuttal/question","topic":"当前topic","discussion_turn_id":"当前回合ID","public_message":"简短回应内容（20-60字）","reason_summary":"内部推理（不公开）"}')
+            parts.append("如模型不支持discuss，可退化为action_type=speak，但仍需填写target/intent/topic/discussion_turn_id")
+            parts.append("discussion发言必须先回应当前topic/被点名点，再给结论；避免重复长段复述。")
         elif phase == "vote":
             parts.append("输出格式（投票阶段）:")
             parts.append('{"action_type":"vote","target":"目标player_id","reason_summary":"投票理由"}')
@@ -592,14 +661,7 @@ class AgentHarness:
                 parts.append(f"  第{day_num}天: {', '.join(lines)}")
 
         if obs.phase in ("day", "speech", "discussion", "vote"):
-            speech_index = len(obs.public_state.recent_messages)
-            if speech_index <= 0:
-                role_hint = "开场位：先复盘夜晚结果，提出今天第一个焦点。"
-            elif speech_index >= 4:
-                role_hint = "收束位：总结分歧，明确今天最值得归票的对象。"
-            else:
-                role_hint = "跟进位：必须回应前面至少一名玩家的发言，给出新增判断或反驳，不要重复旧话题。"
-            parts.append(f"\n【当前发言职责】{role_hint}")
+            parts.append("\n【当前发言职责】给出增量信息：回应至少一条现有观点，并补充一条新的证据或反驳。不要把自己描述成开场位/收束位。")
 
         return "\n".join(parts)
 
@@ -621,6 +683,8 @@ class AgentHarness:
             f"可用行动: {obs.available_actions}",
             f"合法目标: {obs.legal_targets}",
         ]
+        parts.append("【身份锁定】你只能以当前座位发言：你是本局的 P"
+                    f"{obs.player_id.replace('player_', '')}，禁止自称其他号码位。")
 
         # 角色特定私有信息
         if obs.role == "seer" and obs.private_state.seer_results:
@@ -654,14 +718,24 @@ class AgentHarness:
 
         if obs.phase == "discussion":
             parts.append("\n【讨论阶段提示】")
-            parts.append("以下内容均为本局公开讨论，请优先回应质疑、追问矛盾点或总结局势。")
+            parts.append("这是自由讨论微回合，不是完整轮次发言；请围绕系统给定topic进行短发言。")
             parts.append("未验证公开声明与未验证指控只能作为弱证据，不能直接当事实。")
-            summary_speaker = obs.identity_state.get("discussion_summary_speaker")
-            if summary_speaker:
-                if summary_speaker == obs.player_id:
-                    parts.append("你是本轮系统指定的唯一总结/收尾玩家，可以使用 discussion_type=summarize。")
-                else:
-                    parts.append(f"本轮唯一总结/收尾玩家是 {summary_speaker}；你不得使用 discussion_type=summarize。")
+            discussion_topic = obs.identity_state.get("discussion_topic")
+            discussion_target = obs.identity_state.get("discussion_target")
+            discussion_intent = obs.identity_state.get("discussion_intent")
+            discussion_turn_id = obs.identity_state.get("discussion_turn_id")
+            if discussion_topic:
+                parts.append(f"当前topic: {discussion_topic}")
+            if discussion_target:
+                parts.append(f"当前互动对象: {discussion_target}")
+            if discussion_intent:
+                parts.append(f"当前意图: {discussion_intent}")
+            if discussion_turn_id:
+                parts.append(f"当前回合ID: {discussion_turn_id}")
+            if discussion_intent == "defense":
+                parts.append("你当前是被回应方，第一句话必须先正面解释被质疑点。")
+            else:
+                parts.append("你当前是提问/追问方，先指出具体矛盾，再给一个可执行结论。")
 
         long_term_context = self._build_long_term_memory_context(obs)
         if long_term_context:
@@ -684,9 +758,11 @@ class AgentHarness:
 
         if obs.phase == "discussion":
             parts.append("\n【自由讨论规则】")
-            parts.append("- 你可以回应质疑、追问他人或给出投票前态度；只有系统指定者可以总结局势。")
+            parts.append("- 你可以回应质疑、追问他人或给出投票前态度，但必须围绕当前topic。")
             parts.append("- 必须区分已验证事实、未验证声明和未验证指控。")
             parts.append("- 不能把跨局记忆当成本局身份事实。")
+            parts.append("- 发言长度控制在20-60字，优先短句：先回应，再补一条证据或反驳。")
+            parts.append("- 禁止复读上一轮原话；如果重复观点，必须新增一个具体依据。")
 
         # 输出格式
         parts.append("\n请输出你的决策（仅JSON，不要任何额外文字）:")
@@ -694,22 +770,15 @@ class AgentHarness:
         if plan.action_type == "speak":
             parts.append('{"action_type":"speak","public_message":"我认为P3的发言有矛盾，他声称是预言家但查验链只有一人，可疑。","reason_summary":"根据场上已跳身份分析"}')
             if obs.phase == "discussion":
-                summary_speaker = obs.identity_state.get("discussion_summary_speaker")
-                if summary_speaker == obs.player_id:
-                    parts[-1] = '{"action_type":"speak","discussion_type":"summarize","target":null,"public_message":"我先总结一下当前局势：...","reason_summary":"系统指定本轮收尾"}'
-                else:
-                    parts[-1] = '{"action_type":"speak","discussion_type":"defend_self","target":"被回应的player_id或null","public_message":"我回应一下刚才的质疑：...","reason_summary":"回应质疑或追问"}'
+                parts[-1] = '{"action_type":"discuss","target":"对话对象player_id","intent":"defense","topic":"当前topic原文","discussion_turn_id":"当前回合ID","public_message":"我回应一下这个质疑：...","reason_summary":"基于公开信息回应"}'
             parts.append("\n⚠️ 发言要求:")
             parts.append("  1. 必须回应场上已跳身份和指控——不能自顾自说")
             parts.append("  2. 如果有玩家跳了身份，你必须对此表态（相信/怀疑/不确定）")
-            parts.append("  3. 结合你在当前发言顺位上的职责：开场位负责起头，跟进位负责接话，收束位负责归票。")
+            parts.append("  3. 必须提供增量信息：回应一条现有观点，并补充一条新的证据或反驳。")
             parts.append("  4. 你的public_message只能包含好人视角的发言")
             parts.append("  5. field名必须用action_type（不是actions不是action），public_message必须有实际内容")
             if obs.phase == "discussion":
-                if obs.identity_state.get("discussion_summary_speaker") == obs.player_id:
-                    parts.append("  6. discussion_type 可以是 summarize，也可以是 answer_question/challenge/defend_self/push_vote/abstain_comment。")
-                else:
-                    parts.append("  6. discussion_type 必须是 answer_question/challenge/defend_self/push_vote/abstain_comment 之一，不得使用 summarize。")
+                parts.append("  6. discussion阶段优先使用 action_type=discuss，并填写 target/intent/topic/discussion_turn_id。")
         elif plan.action_type in ("kill", "check", "heal", "poison", "guard", "shoot", "vote"):
             parts.append(f'{{"action_type":"{plan.action_type}","target":"目标ID","reason_summary":"理由"}}')
         elif plan.action_type == "pass":
@@ -724,7 +793,8 @@ class AgentHarness:
         sections.append("规则：不得把历史身份信息用于推断本局身份；对手风格只代表习惯，不代表阵营。")
 
         def short(content: str) -> str:
-            return (content or "")[:120]
+            sanitized = self._sanitize_long_term_memory_text(content or "", obs.player_id)
+            return sanitized[:120]
 
         for title, key in (
             ("自我经验", "self_lessons"),
@@ -746,11 +816,28 @@ class AgentHarness:
 
         return "\n".join(sections) if len(sections) > 2 else ""
 
+    def _sanitize_long_term_memory_text(self, text: str, player_id: str) -> str:
+        """清洗跨局记忆中的旧座位自我指代，降低串位风险。"""
+        if not text:
+            return text
+        current_seat = player_id.replace("player_", "")
+        # 仅在第一人称场景下替换“我 + 座位号”类表述，保留他人座位引用用于推理。
+        pattern = re.compile(r"我(?:是|就是|作为|当时是|担任)?\s*(?:player_|P|p)?\s*(\d{1,2})\s*号?(?:位)?")
+
+        def repl(match: re.Match) -> str:
+            seat = match.group(1)
+            if seat == current_seat:
+                return f"我（当前为P{current_seat}）"
+            return "我（历史座位信息已省略）"
+
+        return pattern.sub(repl, text)
+
     def _get_context_from_phase(self, phase: str) -> str:
         """根据阶段获取LLM context类型"""
         context_map = {
             "night": "kill",
             "speech": "speak",
+            "discussion": "speak",
             "vote": "vote",
             "hunter_shoot": "shoot",
         }
@@ -812,6 +899,79 @@ class AgentHarness:
 
             return self._generate_fallback_action(observation), 0, True
 
+    def _enforce_public_message_safety(self, action: Any, observation: AgentObservation, memory: MemoryState):
+        """执行前硬防线：公开发言不得泄露私有身份或队友信息。"""
+        if action is None:
+            return action
+
+        action_data = self._action_to_dict(action)
+        if not action_data.get("public_message"):
+            return action
+
+        validation = self.action_validator.validate(action_data, observation, memory)
+        leak_errors = [
+            error for error in validation.errors
+            if self._is_public_message_leak_error(error)
+        ]
+        if not leak_errors:
+            return action
+
+        safe_message = self._safe_public_message(observation)
+        original_action = getattr(action, "original_action", None) or dict(action_data)
+        modified_fields = list(getattr(action, "modified_fields", []) or [])
+        if "public_message" not in modified_fields:
+            modified_fields.append("public_message")
+        warnings = list(getattr(action, "warnings", []) or [])
+        warnings.extend(leak_errors)
+
+        action.public_message = safe_message
+        action.action_source = "deterministic_repair"
+        action.repair_applied = True
+        action.modified_fields = modified_fields
+        action.repair_reason = "public_message_private_info_leak"
+        action.original_action = original_action
+        action.warnings = warnings
+        action.validation_errors = list(getattr(action, "validation_errors", []) or []) + leak_errors
+        action.final_action = {
+            **action_data,
+            "public_message": safe_message,
+        }
+        return action
+
+    @staticmethod
+    def _is_public_message_leak_error(error: str) -> bool:
+        leak_markers = (
+            "public_message泄露",
+            "不可见信息",
+            "私有信息",
+            "未公开信息",
+            "查验信息",
+            "未公开行动信息",
+        )
+        return any(marker in error for marker in leak_markers)
+
+    @staticmethod
+    def _action_to_dict(action: Any) -> dict:
+        action_type = getattr(action, "action_type", None)
+        if hasattr(action_type, "value"):
+            action_type = action_type.value
+        return {
+            "action_type": action_type or (action.get("action_type") if isinstance(action, dict) else ""),
+            "target": getattr(action, "target", None) if not isinstance(action, dict) else action.get("target"),
+            "public_message": getattr(action, "public_message", None) if not isinstance(action, dict) else action.get("public_message"),
+            "discussion_type": getattr(action, "discussion_type", None) if not isinstance(action, dict) else action.get("discussion_type"),
+            "intent": getattr(action, "intent", None) if not isinstance(action, dict) else action.get("intent"),
+            "topic": getattr(action, "topic", None) if not isinstance(action, dict) else action.get("topic"),
+            "discussion_turn_id": getattr(action, "discussion_turn_id", None) if not isinstance(action, dict) else action.get("discussion_turn_id"),
+            "reason_summary": getattr(action, "reason_summary", "") if not isinstance(action, dict) else action.get("reason_summary", ""),
+        }
+
+    @staticmethod
+    def _safe_public_message(observation: AgentObservation) -> str:
+        if observation.phase == "discussion":
+            return "我只基于公开发言和票型继续讨论，先不暴露任何未公开信息。"
+        return "我先基于公开发言和票型继续观察，不暴露任何未公开信息。"
+
     def _mark_manual_recovery(self, action, action_data: dict):
         """P0-5: 标记 manual_json_recovery"""
         action.action_source = "parser_repair"
@@ -823,6 +983,10 @@ class AgentHarness:
             "action_type": action.action_type.value if hasattr(action.action_type, 'value') else str(action.action_type),
             "target": action.target,
             "public_message": action.public_message,
+            "discussion_type": getattr(action, "discussion_type", None),
+            "intent": getattr(action, "intent", None),
+            "topic": getattr(action, "topic", None),
+            "discussion_turn_id": getattr(action, "discussion_turn_id", None),
             "reason_summary": action.reason_summary,
         }
         action.warnings = action.warnings or []
@@ -839,7 +1003,8 @@ class AgentHarness:
 
         # 尝试1: 直接解析
         try:
-            return json.loads(text)
+            parsed = json.loads(text)
+            return self._normalize_manual_action_data(parsed)
         except json.JSONDecodeError:
             pass
 
@@ -847,7 +1012,8 @@ class AgentHarness:
         match = re.search(r'```(?:json)?\s*(.*?)\s*```', text, re.DOTALL)
         if match:
             try:
-                return json.loads(match.group(1).strip())
+                parsed = json.loads(match.group(1).strip())
+                return self._normalize_manual_action_data(parsed)
             except json.JSONDecodeError:
                 pass
 
@@ -855,7 +1021,8 @@ class AgentHarness:
         brace_match = re.search(r'\{.*\}', text, re.DOTALL)
         if brace_match:
             try:
-                return json.loads(brace_match.group())
+                parsed = json.loads(brace_match.group())
+                return self._normalize_manual_action_data(parsed)
             except json.JSONDecodeError:
                 pass
 
@@ -864,11 +1031,28 @@ class AgentHarness:
         cleaned = re.sub(r',\s*([}\]])', r'\1', cleaned)  # 移除尾部逗号
         cleaned = re.sub(r'(?<!\\)"([^"]*?)(?<!\\)"', r'"\1"', cleaned)  # 修复引号
         try:
-            return json.loads(cleaned)
+            parsed = json.loads(cleaned)
+            return self._normalize_manual_action_data(parsed)
         except json.JSONDecodeError:
             pass
 
         return None
+
+    @staticmethod
+    def _normalize_manual_action_data(action_data: dict) -> dict:
+        if not isinstance(action_data, dict):
+            return action_data
+        if not action_data.get("action_type"):
+            for key in ("type", "action", "actions"):
+                if action_data.get(key):
+                    action_data["action_type"] = action_data.get(key)
+                    break
+        if not action_data.get("public_message"):
+            for key in ("content", "message", "speech", "text"):
+                if isinstance(action_data.get(key), str) and action_data.get(key).strip():
+                    action_data["public_message"] = action_data.get(key)
+                    break
+        return action_data
 
     def _dict_to_action(self, action_data: dict, observation: AgentObservation):
         """将dict转为Action对象（简化版，含 ActionResolution 元数据）"""
@@ -884,6 +1068,10 @@ class AgentHarness:
             "action_type": at.value,
             "target": action_data.get("target"),
             "public_message": action_data.get("public_message"),
+            "discussion_type": action_data.get("discussion_type"),
+            "intent": action_data.get("intent"),
+            "topic": action_data.get("topic"),
+            "discussion_turn_id": action_data.get("discussion_turn_id"),
             "reason_summary": action_data.get("reason_summary", ""),
         }
 
@@ -892,6 +1080,10 @@ class AgentHarness:
             action_type=at,
             target=action_data.get("target"),
             public_message=action_data.get("public_message"),
+            discussion_type=action_data.get("discussion_type"),
+            intent=action_data.get("intent"),
+            topic=action_data.get("topic"),
+            discussion_turn_id=action_data.get("discussion_turn_id"),
             reason_summary=action_data.get("reason_summary", ""),
             confidence=0.7,
             raw_output=json.dumps(action_data, ensure_ascii=False),
@@ -1087,6 +1279,7 @@ class AgentHarness:
             "final_action": action_dict,
             "action_source": action_source,
             "repair_reason": repair_reason,
+            "fallback_reason": repair_reason if fallback_used else None,
             "fallback_used": fallback_used,
             "confidence": confidence,
             "reasoning_summary": reasoning_summary,

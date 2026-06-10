@@ -63,14 +63,14 @@ export const isWolfRole = (role) => ROLES[role]?.isWolf || false;
 
 // Phase display labels
 export const PHASE_LABELS = {
-  night: '🌙 夜晚阶段',
-  day: '☀️ 白天发言',
-  speech: '💬 发言阶段',
-  discussion: '🗣️ 自由讨论',
-  vote: '🗳️ 投票阶段',
-  hunter_shoot: '🔫 猎人开枪',
-  judgement: '⚖️ 裁决阶段',
-  game_over: '🏆 游戏结束',
+  night: '夜晚阶段',
+  day: '白天发言',
+  speech: '发言阶段',
+  discussion: '自由讨论',
+  vote: '投票阶段',
+  hunter_shoot: '猎人开枪',
+  judgement: '裁决阶段',
+  game_over: '游戏结束',
 };
 
 export const getPhaseLabel = (phase) => PHASE_LABELS[phase] || '准备中';

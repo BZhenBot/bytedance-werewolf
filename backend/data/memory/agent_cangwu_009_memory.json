@@ -1,0 +1,1044 @@
+{
+  "agent_id": "agent_cangwu_009",
+  "self_lessons": [
+    {
+      "lesson_id": "598",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'auto generated fake LLM action'",
+      "source_games": [
+        "71b3fc2b"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T08:36:37.472020",
+      "last_used_at": "2026-05-30T13:43:21.906795",
+      "times_used": 4448
+    },
+    {
+      "lesson_id": "2402",
+      "content": "[werewolf] 投票前检查证据：完全无证据投票，理由'P3两轮跟票投出局者，第三轮突然改投P12，缺乏合理解释，且P4已指出其逻辑矛盾，建议出P3验证身份。'不足以支撑投票决策",
+      "source_games": [
+        "cbffded7"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T02:25:46.666470",
+      "last_used_at": null,
+      "times_used": 9
+    },
+    {
+      "lesson_id": "2401",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2对P1双标的解释始终含糊不清，且关注P4P6却不投票，投他的P10当晚死亡，疑点最多，今天必须出他验证身份。'",
+      "source_games": [
+        "cbffded7"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T02:25:46.654008",
+      "last_used_at": null,
+      "times_used": 10
+    },
+    {
+      "lesson_id": "2400",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P1一边说观望一边锁定P3双标，前后矛盾，且已被P2、P3、P4三人投票，行为最可疑，出P1验证身份。'",
+      "source_games": [
+        "cbffded7"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T02:25:46.642753",
+      "last_used_at": null,
+      "times_used": 11
+    },
+    {
+      "lesson_id": "2306",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P2第一天跳过P3的矛盾先压P1，后续辩解仍未解释为何不先盘P3，逻辑矛盾明显，且多人质疑，今天出P2清理逻辑问题。'",
+      "source_games": [
+        "85878fa8"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:34:54.593924",
+      "last_used_at": null,
+      "times_used": 29
+    },
+    {
+      "lesson_id": "2305",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P2跳过P3矛盾先施压P1，顺序异常且解释牵强，多人指出仍不正面回应，行为可疑，优先清理逻辑矛盾。'",
+      "source_games": [
+        "85878fa8"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:34:54.515391",
+      "last_used_at": null,
+      "times_used": 30
+    },
+    {
+      "lesson_id": "2211",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P6自己连续两轮弃票，却指责P9、P10弃票行为可疑，逻辑矛盾；且P6率先质疑我的票型，却忽略自身弃票问题，更值得今天出局验证。'",
+      "source_games": [
+        "f35e9c7e"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T07:41:52.937560",
+      "last_used_at": null,
+      "times_used": 49
+    },
+    {
+      "lesson_id": "2210",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P4第一天就投P1，现在又声称查杀P1，行为矛盾，更像是狼人找抗推，建议出P4验证身份。'",
+      "source_games": [
+        "f35e9c7e"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T07:41:52.926669",
+      "last_used_at": "2026-06-04T02:24:53.058195",
+      "times_used": 102
+    },
+    {
+      "lesson_id": "2209",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P3多次被指出观点与P1P2雷同，且反复踩P4转移焦点，行为矛盾，逻辑不独立，应出局验证身份。'",
+      "source_games": [
+        "f35e9c7e"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T07:41:52.915862",
+      "last_used_at": null,
+      "times_used": 51
+    },
+    {
+      "lesson_id": "2126",
+      "content": "[hunter] 投票前检查证据：投票证据不足（0条），理由'P4连续两天弃票，既不跟查杀也不表态，行为消极可疑，今天必须出局验证身份。'",
+      "source_games": [
+        "9e48e0d5"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T06:57:25.988918",
+      "last_used_at": null,
+      "times_used": 77
+    },
+    {
+      "lesson_id": "2125",
+      "content": "[hunter] 投票前检查证据：投票证据不足（0条），理由'P10查杀P2无对跳，且P2首日单投P10有抗推嫌疑，相信查杀先出P2验证身份。'",
+      "source_games": [
+        "9e48e0d5"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T06:57:25.979833",
+      "last_used_at": null,
+      "times_used": 78
+    },
+    {
+      "lesson_id": "2124",
+      "content": "[hunter] 投票前检查证据：投票证据不足（1条），理由'P3直接跟风信我跳猎人，缺乏独立判断，被P10质疑后解释苍白，有狼人引导风向嫌疑，今天先出P3验证。'",
+      "source_games": [
+        "9e48e0d5"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T06:57:25.970407",
+      "last_used_at": null,
+      "times_used": 79
+    },
+    {
+      "lesson_id": "2009",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P6连续三天弃票，毫无主动分析，行为极度可疑，今天必须出局验证。'",
+      "source_games": [
+        "48f56d38"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T05:27:40.400539",
+      "last_used_at": "2026-06-03T06:42:03.254945",
+      "times_used": 95
+    },
+    {
+      "lesson_id": "2008",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P1首日弃票却声称关注P3，行为矛盾；次日投票P8但解释不充分，被多人质疑，可疑度高。'",
+      "source_games": [
+        "48f56d38"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T05:27:40.233983",
+      "last_used_at": null,
+      "times_used": 90
+    },
+    {
+      "lesson_id": "2007",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P3对P4和P1的区分缺乏实质依据，被P11和P12质疑后仍未有效澄清，逻辑矛盾，建议出P3验证身份。'",
+      "source_games": [
+        "48f56d38"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T05:27:40.157832",
+      "last_used_at": "2026-06-03T06:47:20.454487",
+      "times_used": 111
+    },
+    {
+      "lesson_id": "1911",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'P4收回对P1的怀疑却仍投死P1，逻辑矛盾，今天又转而投P3，行为可疑；同时P4指责P5P6未解释投票，但自己却未正面回应矛盾，作为P5我直接投票给你验证身份。'",
+      "source_games": [
+        "cd2a3c5f"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T04:39:36.939246",
+      "last_used_at": "2026-06-04T01:58:35.164931",
+      "times_used": 178
+    },
+    {
+      "lesson_id": "1910",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'P4面对质疑时反复以'被多人指责'回避核心逻辑断层，且转移焦点指责他人同步，行为可疑，优先出P4验证身份。'",
+      "source_games": [
+        "cd2a3c5f"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T04:39:36.928066",
+      "last_used_at": "2026-06-03T06:08:56.390464",
+      "times_used": 147
+    },
+    {
+      "lesson_id": "1861",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P2在P1提出质疑后未正面回应，反而急于投票给P1，且被P6质疑后沉默，行为可疑，应优先清理逻辑矛盾。'",
+      "source_games": [
+        "301b4d42"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T03:37:33.166672",
+      "last_used_at": "2026-06-03T04:56:54.439756",
+      "times_used": 159
+    },
+    {
+      "lesson_id": "732",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'auto generated fake LLM action'",
+      "source_games": [
+        "5af6d754"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T08:36:57.773438",
+      "last_used_at": "2026-05-30T14:43:38.710127",
+      "times_used": 4636
+    },
+    {
+      "lesson_id": "1496",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P9首日跟P8查杀，次日因P3票型矛盾转投P3，但未解释为何不再信任连续两晚有查验的P8，逻辑跳跃，且被P3投票，行为可疑。'",
+      "source_games": [
+        "895bc9d4"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T10:01:56.257987",
+      "last_used_at": "2026-06-03T04:56:54.440681",
+      "times_used": 2940
+    },
+    {
+      "lesson_id": "1226",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P9第4天投我且不解释理由，今天又质疑我和P6的联动，但其自身行为矛盾，建议出P9验证身份。'",
+      "source_games": [
+        "aedac090"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T15:38:06.864333",
+      "last_used_at": "2026-06-03T04:14:47.748139",
+      "times_used": 2974
+    },
+    {
+      "lesson_id": "1225",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P4连续两天与P6互投，形成明显对立；且P4在之前投票中缺乏独立分析，跟风行为明显，建议优先出P4查验身份。'",
+      "source_games": [
+        "aedac090"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T15:38:06.856462",
+      "last_used_at": null,
+      "times_used": 2690
+    },
+    {
+      "lesson_id": "1224",
+      "content": "[werewolf] 投票前检查证据：完全无证据投票，理由'P5连续两日跟票投出局者，且回避对P1的独立质疑，今日又与P6互投，逻辑矛盾，身份偏坏，建议出P5验证'不足以支撑投票决策",
+      "source_games": [
+        "aedac090"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T15:38:06.848832",
+      "last_used_at": "2026-06-03T04:14:47.748629",
+      "times_used": 2791
+    },
+    {
+      "lesson_id": "1223",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P1首日对P2使用‘抱团施压’这类模糊指控，且在被P3质疑后至今未给出清晰解释，今天又和P3互投，行为矛盾，值得出局查验身份。'",
+      "source_games": [
+        "aedac090"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T15:38:06.841365",
+      "last_used_at": "2026-06-03T04:15:56.274659",
+      "times_used": 2790
+    },
+    {
+      "lesson_id": "1222",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P1在首轮投票中与多人形成抱团，且在被质疑后没有合理解释，反而持续攻击P2转移焦点，行为更像狼人统一行动，今天先出P1查验身份。'",
+      "source_games": [
+        "aedac090"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T15:38:06.834154",
+      "last_used_at": "2026-06-02T18:14:09.292365",
+      "times_used": 2798
+    },
+    {
+      "lesson_id": "1141",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P6的投票逻辑前后矛盾：第三天以P2存活为由转投，第四天又跟风投P3，第五天转而攻击P4，缺乏一贯的推理依据，且多次被质疑后无法自圆其说，嫌疑最大。'",
+      "source_games": [
+        "6b9653c5"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T14:44:03.177039",
+      "last_used_at": "2026-05-30T15:08:45.301975",
+      "times_used": 2728
+    },
+    {
+      "lesson_id": "1140",
+      "content": "[werewolf] 投票前检查证据：完全无证据投票，理由'P3连续两天弃票且未给出合理解释，面对质疑回避关键问题，今天多人集中投他，嫌疑最大，跟票出P3合理。'不足以支撑投票决策",
+      "source_games": [
+        "6b9653c5"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T14:44:03.170284",
+      "last_used_at": null,
+      "times_used": 2716
+    },
+    {
+      "lesson_id": "1139",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2连续两天被投未出局，且多次转移焦点质疑他人，行为可疑，应优先出局。'",
+      "source_games": [
+        "6b9653c5"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T14:44:03.163836",
+      "last_used_at": null,
+      "times_used": 2774
+    },
+    {
+      "lesson_id": "1138",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2首日未发言却攻击P1，且被P1查杀后不解释自身问题，逻辑矛盾明显，建议出P2查验身份'",
+      "source_games": [
+        "6b9653c5"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T14:44:03.157515",
+      "last_used_at": "2026-06-04T02:22:30.164521",
+      "times_used": 4415
+    },
+    {
+      "lesson_id": "1137",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2在P1被查杀后迅速站边P3却不解释自己好人面，且投票行为可疑，今天先出P2平衡局势。'",
+      "source_games": [
+        "6b9653c5"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T14:44:03.151859",
+      "last_used_at": "2026-05-30T15:37:35.831077",
+      "times_used": 3581
+    },
+    {
+      "lesson_id": "1013",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P1面对P3查杀，反复回避查验本身，发言矛盾明显。P2指出其观察空气的漏洞，P1无法自圆其说。今天先出P1，理由充分。'",
+      "source_games": [
+        "50b7186d"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T13:43:56.622606",
+      "last_used_at": "2026-06-03T05:27:18.816760",
+      "times_used": 3935
+    },
+    {
+      "lesson_id": "2068",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'P4第一天跟风投死P1，今天无解释转投P2，行为逻辑矛盾，需要投票验证身份。'",
+      "source_games": [
+        "bb9cbd56"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T06:10:04.947220",
+      "last_used_at": "2026-06-04T01:58:35.165507",
+      "times_used": 95
+    },
+    {
+      "lesson_id": "2069",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'P4行为反复矛盾，今天直接投我，转移焦点，狼面最大，必须出你验证身份。'",
+      "source_games": [
+        "bb9cbd56"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T06:10:04.957433",
+      "last_used_at": "2026-06-04T01:58:35.165783",
+      "times_used": 100
+    },
+    {
+      "lesson_id": "1444",
+      "content": "[witch] 投票前检查证据：投票证据不足（1条），理由'P1在多人质疑下始终回避给出具体怀疑对象，反而将矛头转向P2P3，转移焦点行为明显，且投票记录显示P1投P3带有反击意味，缺乏逻辑分析，最像狼人行为。'",
+      "source_games": [
+        "c0770e98"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T09:38:40.457370",
+      "last_used_at": "2026-06-03T06:42:03.255483",
+      "times_used": 2519
+    },
+    {
+      "lesson_id": "2067",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'P3被多方质疑跟风无独立观点，反指P12转移焦点，未正面回应核心质疑，行为可疑，优先出局验证身份。'",
+      "source_games": [
+        "bb9cbd56"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T06:10:04.936234",
+      "last_used_at": null,
+      "times_used": 44
+    },
+    {
+      "lesson_id": "1877",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'P1查杀P2且P1已死，P2被多人质疑后转移焦点投P6，行为可疑；我第一天已投P2，今天继续支持出P2验证身份。'",
+      "source_games": [
+        "f678db2d"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T04:16:01.868136",
+      "last_used_at": "2026-06-03T04:39:32.634939",
+      "times_used": 94
+    },
+    {
+      "lesson_id": "1876",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'支持预言家P1的查杀，出P2验证身份，避免狼人控场。'",
+      "source_games": [
+        "f678db2d"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T04:16:01.856062",
+      "last_used_at": "2026-06-03T08:21:48.792268",
+      "times_used": 185
+    },
+    {
+      "lesson_id": "1495",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P8首日单查杀归票P1过于激进，次日双查杀中P2已死无法验证，预言家身份可信度低，多位玩家质疑其逻辑，建议出P8验证身份。'",
+      "source_games": [
+        "895bc9d4"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T10:01:56.249510",
+      "last_used_at": "2026-06-03T03:37:00.661446",
+      "times_used": 2883
+    },
+    {
+      "lesson_id": "1197",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P2在P1被查杀后迅速站边P3却不质疑其逻辑，且被P12指出‘无人质疑’说法与P1反投事实矛盾，P2至今未正面回应，投票行为可疑，今天优先出P2清理逻辑矛盾。'",
+      "source_games": [
+        "102a6fde"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T15:10:02.518577",
+      "last_used_at": "2026-06-03T08:33:10.663834",
+      "times_used": 4030
+    },
+    {
+      "lesson_id": "1494",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P2在P1被查杀后未参与讨论焦点，却直接投票我P4，且无任何解释，行为可疑；同时P12曾指出P2嫌疑但未回应，今天优先出P2清理逻辑矛盾。'",
+      "source_games": [
+        "895bc9d4"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T10:01:56.240546",
+      "last_used_at": "2026-06-03T08:33:10.664101",
+      "times_used": 2968
+    },
+    {
+      "lesson_id": "564",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'auto generated fake LLM action'",
+      "source_games": [
+        "13bc3d26"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T08:36:00.726487",
+      "last_used_at": "2026-05-30T13:43:21.906259",
+      "times_used": 3977
+    },
+    {
+      "lesson_id": "1448",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P5连续两轮弃票，不参与团队决策，行为最可疑，今天出P5清理逻辑矛盾。'",
+      "source_games": [
+        "c0770e98"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T09:38:40.495676",
+      "last_used_at": null,
+      "times_used": 2507
+    },
+    {
+      "lesson_id": "1447",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P7第二天信P3查杀投P2，第三天改投P3，解释为发现P3首日弃权矛盾，但该矛盾始终存在，转变缺乏新依据，疑似跟风或狼人行为。'",
+      "source_games": [
+        "c0770e98"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T09:38:40.486182",
+      "last_used_at": "2026-06-04T02:24:53.058483",
+      "times_used": 3183
+    },
+    {
+      "lesson_id": "1446",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P3首日弃权次日跳预言家查杀已死P2，时间线矛盾，逻辑不成立，被多人质疑，今天出P3验证身份最合理。'",
+      "source_games": [
+        "c0770e98"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T09:38:40.476618",
+      "last_used_at": "2026-06-03T05:27:18.826155",
+      "times_used": 2735
+    },
+    {
+      "lesson_id": "1445",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P2首日怀疑P1却投票P3，票型矛盾，解释为试探但回避自身矛盾，且P1出局后仍聚焦P3，行为可疑，建议出P2验证身份。'",
+      "source_games": [
+        "c0770e98"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T09:38:40.466919",
+      "last_used_at": "2026-06-03T05:27:18.836429",
+      "times_used": 2685
+    },
+    {
+      "lesson_id": "1320",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P7连续两天投票行为矛盾：第3天弃票，第4天跟投P3却回避对P9跳预言家的明确态度，且被质疑时转移焦点到P8，逻辑不连贯，身份偏坏。'",
+      "source_games": [
+        "fe1d6874"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T08:47:27.754905",
+      "last_used_at": null,
+      "times_used": 2550
+    },
+    {
+      "lesson_id": "1319",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P3第2天未跟投P11却声称信P9，逻辑矛盾；转投P7但之前投P2，解释不清，建议出P3验证身份。'",
+      "source_games": [
+        "fe1d6874"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T08:47:27.746579",
+      "last_used_at": "2026-06-02T18:14:22.268539",
+      "times_used": 2837
+    },
+    {
+      "lesson_id": "1318",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P3对P2投票的解释前后矛盾，且票型不一致，值得出局验证。'",
+      "source_games": [
+        "fe1d6874"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T08:47:27.738869",
+      "last_used_at": "2026-06-02T12:01:11.889962",
+      "times_used": 2554
+    },
+    {
+      "lesson_id": "1317",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2首日弃票，次日又攻击P3，但自身缺乏合理解释，且被多人质疑，票型集中，身份偏坏，建议出P2验证。'",
+      "source_games": [
+        "fe1d6874"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T08:47:27.731141",
+      "last_used_at": null,
+      "times_used": 2559
+    },
+    {
+      "lesson_id": "1316",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2首日不投票且无明确解释，行为可疑，建议出P2验证身份。'",
+      "source_games": [
+        "fe1d6874"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T08:47:27.723289",
+      "last_used_at": null,
+      "times_used": 2562
+    },
+    {
+      "lesson_id": "1268",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P5第一天未投票，第二天无理由跟投我，行为可疑，疑似狼人带节奏。'",
+      "source_games": [
+        "6d89e921"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T01:42:54.115070",
+      "last_used_at": null,
+      "times_used": 2857
+    },
+    {
+      "lesson_id": "1267",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P6对'急于给我'的解释始终回避核心矛盾，被多人质疑后仍转移焦点指责他人，行为可疑，建议出P6验证身份。'",
+      "source_games": [
+        "6d89e921"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T01:42:54.107176",
+      "last_used_at": "2026-06-03T05:26:31.105049",
+      "times_used": 3460
+    },
+    {
+      "lesson_id": "1196",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P3违规声称拥有查验结果，且此前长期沉默，在被质疑后突然跳查杀，行为可疑，逻辑链不完整，倾向认为是狼人悍跳混淆视听。'",
+      "source_games": [
+        "102a6fde"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T15:10:02.508168",
+      "last_used_at": "2026-06-02T18:14:21.859855",
+      "times_used": 3736
+    },
+    {
+      "lesson_id": "1014",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P1第一天被P3查杀后反投，P3死亡后他攻击投他的我，且对P5等人的质疑回避，逻辑不连贯，嫌疑较大'",
+      "source_games": [
+        "50b7186d"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T13:43:56.628579",
+      "last_used_at": "2026-05-30T14:43:38.710374",
+      "times_used": 3624
+    },
+    {
+      "lesson_id": "2178",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2首日未发言就发查杀，逻辑基础薄弱；而P1后续解释合理，P2至今未正面回应质疑。出P2查验身份，比贸然出P1更稳妥。'",
+      "source_games": [
+        "d5d994c7"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T07:16:22.499612",
+      "last_used_at": "2026-06-03T07:37:13.481193",
+      "times_used": 71
+    },
+    {
+      "lesson_id": "2179",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P5首日弃票且站边矛盾，第二天又只投P1，缺乏合理解释，行为明显可疑，应出局验证。'",
+      "source_games": [
+        "d5d994c7"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T07:16:22.510812",
+      "last_used_at": null,
+      "times_used": 58
+    },
+    {
+      "lesson_id": "2266",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2跳平民却同时咬P1和P6，回避为何盯上P6，且对P12查杀含糊其辞，行为矛盾最明显，建议出P2验证身份。'",
+      "source_games": [
+        "3e74681e"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:23:16.422340",
+      "last_used_at": "2026-06-04T02:24:53.057685",
+      "times_used": 73
+    },
+    {
+      "lesson_id": "2267",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P4第一天弃票，今天又无明确立场，行为可疑，建议出P4验证身份。'",
+      "source_games": [
+        "3e74681e"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:23:16.450477",
+      "last_used_at": null,
+      "times_used": 45
+    },
+    {
+      "lesson_id": "2268",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P6两天票型跳跃，首日投P2，次日转投P1却无视连续投P1的P12，双标明显且无合理解释，今天出你验证比较合理。'",
+      "source_games": [
+        "3e74681e"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:23:16.467758",
+      "last_used_at": null,
+      "times_used": 44
+    },
+    {
+      "lesson_id": "2269",
+      "content": "public_message中避免使用任何可能暴露身份的词汇",
+      "source_games": [
+        "3e74681e"
+      ],
+      "confidence": 0.6,
+      "created_at": "2026-06-03T08:23:16.483711",
+      "last_used_at": null,
+      "times_used": 43
+    },
+    {
+      "lesson_id": "2354",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'P5预言家查杀P1，P1回避矛盾无具体反驳，信预言家出查杀。'",
+      "source_games": [
+        "14a49c51"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T01:58:46.648497",
+      "last_used_at": null,
+      "times_used": 13
+    },
+    {
+      "lesson_id": "2355",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'P5跳预言家查杀P1（已死），第二晚验P2金水，逻辑虽有瑕疵但连续验人一致。P11质疑动机强烈，且P5直接投票P11，我支持P5，投票P11验证身份。'",
+      "source_games": [
+        "14a49c51"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T01:58:46.661655",
+      "last_used_at": null,
+      "times_used": 12
+    },
+    {
+      "lesson_id": "2356",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'P6前期质疑P5却连投金水P2，被P11和P12多次追问仍无法自圆其说，票型矛盾明显；今天又反投P3，行为可疑，狼面最大，应出票验证。'",
+      "source_games": [
+        "14a49c51"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T01:58:46.673766",
+      "last_used_at": null,
+      "times_used": 11
+    },
+    {
+      "lesson_id": "2357",
+      "content": "[guard] 投票前检查证据：投票证据不足（0条），理由'P4连续弃票，行为异常矛盾，今天又弃票，需要投票验证身份。'",
+      "source_games": [
+        "14a49c51"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T01:58:46.685483",
+      "last_used_at": null,
+      "times_used": 10
+    },
+    {
+      "lesson_id": "2358",
+      "content": "[guard] 投票前检查证据：完全无证据投票，理由'P4连续三天未投票，行为极度反常，需要投票验证其身份，且P7和P8均已投票给P4，说明多人怀疑。'不足以支撑投票决策",
+      "source_games": [
+        "14a49c51"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T01:58:46.698485",
+      "last_used_at": null,
+      "times_used": 9
+    }
+  ],
+  "role_lessons": {
+    "villager": [],
+    "seer": [],
+    "witch": [],
+    "guard": [],
+    "hunter": [],
+    "werewolf": [
+      {
+        "role": "werewolf",
+        "content": "发言时禁止泄露身份或私有信息：狼人发言匹配泄露模式: '狼队友'",
+        "source_games": [
+          "3e74681e"
+        ],
+        "priority": "high"
+      }
+    ]
+  },
+  "opponent_style_memory": {
+    "agent_hechuan_007": {
+      "agent_id": "agent_hechuan_007",
+      "observed_style": {},
+      "notes": [
+        "agg=0.06, echo=0.12, init=1.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 3491,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_wenlan_015": {
+      "agent_id": "agent_wenlan_015",
+      "observed_style": {
+        "aggression": 0.07,
+        "echo_tendency": 0.14,
+        "claim_tendency": 0.14,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.73, echo=0.13, init=0.0, indep=0.75",
+        "agg=0.07, echo=0.14, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1768,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_hanling_014": {
+      "agent_id": "agent_hanling_014",
+      "observed_style": {
+        "aggression": 0.07,
+        "echo_tendency": 0.14,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.65, echo=1.0, init=0.0, indep=0.67",
+        "agg=0.07, echo=0.14, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 71,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_yunqi_010": {
+      "agent_id": "agent_yunqi_010",
+      "observed_style": {
+        "aggression": 0.06,
+        "echo_tendency": 0.12,
+        "claim_tendency": 0.06,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.33, echo=0.08, init=0.0, indep=1.0",
+        "agg=0.06, echo=0.12, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 3541,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_suyue_016": {
+      "agent_id": "agent_suyue_016",
+      "observed_style": {
+        "aggression": 0.07,
+        "echo_tendency": 0.14,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.67, echo=1.0, init=1.0, indep=0.0",
+        "agg=0.07, echo=0.14, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 69,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_ruoli_012": {
+      "agent_id": "agent_ruoli_012",
+      "observed_style": {
+        "aggression": 0.0,
+        "echo_tendency": 0.0,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.5,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.22, echo=0.22, init=0.0, indep=0.0",
+        "agg=0.0, echo=0.0, init=0.0, indep=0.5"
+      ],
+      "evidence": [],
+      "games_observed": 3551,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_jianming_011": {
+      "agent_id": "agent_jianming_011",
+      "observed_style": {
+        "aggression": 0.09,
+        "echo_tendency": 0.09,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.09, echo=0.09, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_zhixu_013": {
+      "agent_id": "agent_zhixu_013",
+      "observed_style": {
+        "aggression": 0.07,
+        "echo_tendency": 0.14,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.07, echo=0.14, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_jingye_017": {
+      "agent_id": "agent_jingye_017",
+      "observed_style": {
+        "aggression": 0.11,
+        "echo_tendency": 0.11,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.11, echo=0.11, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_fengjin_018": {
+      "agent_id": "agent_fengjin_018",
+      "observed_style": {
+        "aggression": 0.07,
+        "echo_tendency": 0.13,
+        "claim_tendency": 0.07,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.07, echo=0.13, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_minghe_019": {
+      "agent_id": "agent_minghe_019",
+      "observed_style": {
+        "aggression": 0.06,
+        "echo_tendency": 0.11,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.06, echo=0.11, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_changxiao_020": {
+      "agent_id": "agent_changxiao_020",
+      "observed_style": {
+        "aggression": 0.09,
+        "echo_tendency": 0.09,
+        "claim_tendency": 0.18,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.09, echo=0.09, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    }
+  },
+  "recent_game_summaries": [
+    {
+      "summary": "{\"game_id\": \"3bc3d944\", \"role\": \"unknown\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "3bc3d944",
+      "role": "unknown",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"955c7ad8\", \"role\": \"unknown\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "955c7ad8",
+      "role": "unknown",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"32d40bd1\", \"role\": \"seer\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(3)大于等于好人数量(3)\"}",
+      "game_id": "32d40bd1",
+      "role": "seer",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(3)大于等于好人数量(3)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"5bf5c2cc\", \"role\": \"seer\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(4)大于等于好人数量(4)\"}",
+      "game_id": "5bf5c2cc",
+      "role": "seer",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"c0770e98\", \"role\": \"witch\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(2)大于等于好人数量(2)\"}",
+      "game_id": "c0770e98",
+      "role": "witch",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(2)大于等于好人数量(2)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"c845af5c\", \"role\": \"witch\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "c845af5c",
+      "role": "witch",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"14a49c51\", \"role\": \"guard\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(2)大于等于好人数量(2)\"}",
+      "game_id": "14a49c51",
+      "role": "guard",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(2)大于等于好人数量(2)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"ec08fbe1\", \"role\": \"guard\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "ec08fbe1",
+      "role": "guard",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"5467dbc7\", \"role\": \"hunter\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "5467dbc7",
+      "role": "hunter",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "game_id": "0d13f459",
+      "role": "villager",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)"
+    }
+  ],
+  "metrics_history": [
+    {
+      "game_id": "0d13f459",
+      "role": "villager",
+      "total_issues": 0,
+      "vote_issues": 0,
+      "leak_issues": 0,
+      "skill_issues": 0,
+      "timestamp": "2026-06-04T10:54:25.678087"
+    }
+  ],
+  "games_played": 1
+}

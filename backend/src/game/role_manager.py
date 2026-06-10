@@ -18,15 +18,19 @@ class Team(Enum):
 
 
 class Player:
-    def __init__(self, player_id: str, role: Role):
+    def __init__(self, player_id: str, role: Role, player_type: str = "ai"):
         self.player_id = player_id
         self.role = role
+        self.player_type = player_type
         self.alive = True
         self.voted_out = False
         self.killed_at_night = False
         self.healed = False
         self.poisoned = False
         self.death_cause: Optional[str] = None
+        self.agent_id: Optional[str] = None
+        self.display_name: Optional[str] = None
+        self.persona: Optional[str] = None
     
     def get_team(self) -> Team:
         if self.role == Role.WEREWOLF:

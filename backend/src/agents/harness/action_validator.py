@@ -31,14 +31,14 @@ WEREWOLF_LEAK_PATTERNS = [
     r"我们狼人",
     r"我们狼队",
     # 队友暴露
-    r"狼队友",
+    r"(?:我的|我们(?:的)?|咱们(?:的)?)狼队友",
+    r"狼队友\s*(?:是|有)\s*(?:player_\d+|P\d+)",
     r"保护(?:(?:我的|我们)?狼)?队友",  # "保护队友" / "保护狼队友"
     # 私有策略暴露
-    r"抗推好人",
-    r"带偏好人",
-    r"夜里(?:刀|杀)",
-    r"刀掉",
-    r"(?:今晚|夜间|夜里).*(?:刀|杀|砍)",
+    r"(?:我|我们|咱们).*(?:抗推|带偏)好人",
+    r"(?:我|我们|咱们).*(?:今晚|夜间|夜里).*(?:刀|杀|砍)",
+    r"(?:今晚|夜间|夜里).*(?:刀|杀|砍)\s*(?:player_\d+|P\d+)",
+    r"(?:我|我们|咱们).*(?:刀掉|刀了|砍了|杀了)\s*(?:player_\d+|P\d+)",
     # 狼人内部视角
     r"(?:我们|咱们)\s*几个狼",
     r"我(?:们)?\s*狼队",
@@ -53,12 +53,19 @@ GOOD_PLAYER_SAFE_PATTERNS = [
     r"(?:怀疑|认为|觉得).*(?:是|可能).*狼",
     r"(?:如果|假设).*是狼",
     r"狼(?:的|人)(?:策略|战术|行为|思路)",
-    r"抗推(?:位|好人)",  # 分析狼人行为，非承认身份
+    r"(?:像是|可能是|疑似|认为是|明显是).*抗推(?:位|好人)",  # 分析狼人行为，非承认身份
 ]
 
 # 狼队友名字泄露检测（动态注入）
 WEREWOLF_TEAMMATE_NAME_PATTERNS = [
     r"(?:player_\d+|我)\s*(?:和|与|跟)\s*(player_\d+)\s*(?:是|都是|就是)\s*(?:狼|一伙|队友)",
+]
+
+PUBLIC_MESSAGE_DISCLOSURE_PATTERNS = [
+    r"查验(?:结果|了)?",
+    r"我查验(?:了|到)?\s*player_\d+",
+    r"查验(?:了|到)?\s*player_\d+",
+    r"我(?:守|救|毒|开枪|开炮)(?:了|到)?\s*player_\d+",
 ]
 
 
@@ -115,8 +122,13 @@ class ActionValidator:
             result.errors.append("缺少action_type字段")
             return
 
+        normalized = str(action_type).lower()
+        # discussion阶段允许使用 discuss，若available_actions仅含speak则按兼容别名处理
+        if normalized == "discuss" and obs.phase == "discussion" and "speak" in [a.lower() for a in obs.available_actions]:
+            normalized = "speak"
+
         available = [a.lower() for a in obs.available_actions]
-        if str(action_type).lower() not in available:
+        if normalized not in available:
             result.errors.append(
                 f"action_type '{action_type}' 不在可用行动列表中：{obs.available_actions}"
             )
@@ -173,10 +185,10 @@ class ActionValidator:
         """校验发言内容"""
         action_type = str(action_data.get("action_type", "")).lower()
 
-        if action_type == "speak":
+        if action_type in ("speak", "discuss"):
             public_message = action_data.get("public_message", "")
             if not public_message or not public_message.strip():
-                result.errors.append("speak行动必须包含非空的public_message")
+                result.errors.append("speak/discuss行动必须包含非空的public_message")
                 return
 
             msg_len = len(public_message)
@@ -225,6 +237,12 @@ class ActionValidator:
             if role != "seer" and "查验" in public_message:
                 if re.search(r"我查(?:验|了)\s*\d+", public_message):
                     result.errors.append("非预言家角色在public_message中提及查验信息")
+
+            if role != "seer":
+                for pattern in PUBLIC_MESSAGE_DISCLOSURE_PATTERNS:
+                    if re.search(pattern, public_message, re.IGNORECASE):
+                        result.errors.append(f"public_message泄露未公开行动信息：匹配模式 '{pattern}'")
+                        break
 
     def _validate_role_skill(
         self,

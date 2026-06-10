@@ -50,6 +50,7 @@ class PromptBuilder:
     SYSTEM_PROMPT = """你是一名专业的狼人杀玩家，正在参与一场12人标准局狼人杀游戏。
 你需要严格按照你的角色身份和当前游戏阶段，做出最合理的决策。
 你的所有决策都必须基于你能获取到的信息，不要编造你不知道的信息。
+你的 public_message 只能使用公开信息，禁止泄露私有身份、狼队友、夜间行动、查验结果或其他未公开信息。
 
 ## 输出格式要求（极其重要，必须遵守）
 1. 只输出一个标准JSON对象，不要输出任何其他内容
@@ -85,6 +86,7 @@ class PromptBuilder:
 
 === 角色扮演规则（role_play_rule，必须遵守） ===
 你在 public_message 中只能使用好人视角表达，不能暴露狼人身份、狼队友、夜刀目标或保护队友意图。
+你的 public_message 仍然只能使用公开信息，不能泄露任何未公开的身份、技能或夜间结果。
 你的发言内容必须让其他玩家认为你是一名普通的好人阵营玩家（村民或神职）。
 绝对禁止在 public_message 中出现以下表述：
 - "作为狼人"、"我是狼"、"我们狼人"、"我们狼队"
@@ -150,6 +152,11 @@ class PromptBuilder:
 请发表你的观点，分析当前局势，指出可疑的玩家。
 发言要逻辑清晰，符合你的角色身份。
 """,
+        "discussion": """当前是自由讨论阶段（微回合），不是完整发言轮次。
+你必须围绕当前topic做简短回应：challenge -> defense -> 可选rebuttal。
+被点名者优先解释/反驳，追问必须具体，避免长篇重复。
+严格遵守可见信息边界，不得泄露私有信息。
+""",
         "vote": """当前是投票阶段，你需要投票放逐一名玩家。
 请选择你最怀疑的玩家作为投票目标。
 """
@@ -203,6 +210,15 @@ class PromptBuilder:
     "action_type": "speak",
     "public_message": "你的发言内容，40-100字",
     "reason_summary": "你发言的逻辑和目的，20-50字"
+}""",
+        ActionType.DISCUSS: """请以JSON格式返回你的讨论内容，格式如下：
+{
+    "action_type": "discuss",
+    "target": "被回应或被追问的玩家ID，可为null",
+    "intent": "question/challenge/defense/rebuttal/push_vote",
+    "topic": "当前讨论主题",
+    "public_message": "你的讨论发言，20-80字",
+    "reason_summary": "你的策略理由，20-50字"
 }""",
         ActionType.PASS: """请以JSON格式返回你的决策，格式如下：
 {

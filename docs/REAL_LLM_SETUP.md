@@ -42,8 +42,11 @@ DEEPSEEK_MODEL=deepseek-chat
 ### 3. 运行使用真实 LLM 的游戏
 
 ```bash
-# 使用真实 LLM 运行单局游戏（限制3天，适合快速演示）
-python scripts/run_single_game.py --use-real-llm --max-days 3
+# 使用真实 LLM 运行单局游戏（标准上限10天，适合答辩证据）
+python scripts/run_single_game.py --use-real-llm --max-days 10
+
+# 运行标准真实 LLM Demo batch（会调用外部 API 并产生费用）
+python scripts/run_batch_games.py --use-real-llm --confirm-real-llm-cost-and-writes --agent-pool preset_20 --num-games 3 --max-workers 1 --max-days 10
 ```
 
 ## 使用 FakeLLM 模式（无需配置）

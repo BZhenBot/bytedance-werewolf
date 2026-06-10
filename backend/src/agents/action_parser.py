@@ -184,6 +184,15 @@ class ActionParser:
             try:
                 # 大小写规范化 (parser_normalized)
                 at_lower = str(action_type).lower()
+                if at_lower == "discuss":
+                    has_discuss = any(a.value.lower() == "discuss" for a in observation.available_actions)
+                    has_speak = any(a.value.lower() == "speak" for a in observation.available_actions)
+                    if has_discuss:
+                        normalized['action_type'] = ActionType.DISCUSS.value
+                        at_lower = ActionType.DISCUSS.value
+                    elif observation.phase == "discussion" and has_speak:
+                        normalized['action_type'] = ActionType.SPEAK.value
+                        at_lower = ActionType.SPEAK.value
                 matched_at = None
                 for available_action in observation.available_actions:
                     if available_action.value.lower() == at_lower:
@@ -237,8 +246,8 @@ class ActionParser:
             if needs_target and not normalized.get('target'):
                 errors.append(f"{at_enum.value} 行动需要指定target")
 
-            if at_enum == ActionType.SPEAK and not normalized.get('public_message'):
-                errors.append("speak行动需要指定public_message")
+            if at_enum in (ActionType.SPEAK, ActionType.DISCUSS) and not normalized.get('public_message'):
+                errors.append("speak/discuss行动需要指定public_message")
 
             # 预言家不能查验自己
             if at_enum == ActionType.CHECK and normalized.get('target') == observation.player_id:
@@ -295,7 +304,7 @@ class ActionParser:
                     modified.append('target')
 
         # 3. 如果 speak 缺少 public_message → 尝试从原始输出提取或注入角色特定默认
-        if at_enum == ActionType.SPEAK and not repaired.get('public_message'):
+        if at_enum in (ActionType.SPEAK, ActionType.DISCUSS) and not repaired.get('public_message'):
             extracted_msg = cls._extract_chinese_text(repaired, observation)
             if extracted_msg:
                 repaired['public_message'] = extracted_msg
@@ -359,7 +368,7 @@ class ActionParser:
 
         # 备选字段名提取
         if at_raw is None:
-            for alt_key in ('action', 'actions', 'action_types'):
+            for alt_key in ('action', 'actions', 'action_types', 'type'):
                 alt_val = action_data.pop(alt_key, None)
                 if alt_val:
                     if isinstance(alt_val, list) and len(alt_val) == 1:
@@ -451,6 +460,9 @@ class ActionParser:
             "target": action_data.get('target'),
             "public_message": action_data.get('public_message'),
             "discussion_type": action_data.get('discussion_type'),
+            "intent": action_data.get('intent'),
+            "topic": action_data.get('topic'),
+            "discussion_turn_id": action_data.get('discussion_turn_id'),
             "reason_summary": action_data.get('reason_summary', ''),
         }
 
@@ -462,6 +474,9 @@ class ActionParser:
             public_message=action_data.get('public_message'),
             private_message=action_data.get('private_message'),
             discussion_type=action_data.get('discussion_type'),
+            intent=action_data.get('intent'),
+            topic=action_data.get('topic'),
+            discussion_turn_id=action_data.get('discussion_turn_id'),
             reason_summary=action_data.get('reason_summary', ''),
             confidence=action_data.get('confidence', 0.5),
             raw_output=raw_output,

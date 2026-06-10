@@ -81,12 +81,17 @@ export const useGameState = () => {
     }
   }, []);
 
-  const startGame = useCallback(async (playerCount = 12) => {
+  const startGame = useCallback(async (playerCount = 12, agentIds = [], options = {}) => {
     try {
+      const humanPlayerIds = options?.humanPlayerIds || [];
       const data = await apiFetch(ENDPOINTS.startGame(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ player_count: playerCount })
+        body: JSON.stringify({
+          player_count: playerCount,
+          agent_ids: agentIds,
+          human_player_ids: humanPlayerIds
+        })
       });
       if (data.game_id) {
         rememberGame(data.game_id);
@@ -99,6 +104,21 @@ export const useGameState = () => {
       return { error: err.message };
     }
   }, [rememberGame]);
+
+  const submitHumanAction = useCallback(async (gameId, actionPayload) => {
+    try {
+      const data = await apiFetch(ENDPOINTS.humanAction(gameId), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(actionPayload)
+      });
+      return data;
+    } catch (err) {
+      console.error('Failed to submit human action:', err);
+      setError(`Human 行动提交失败: ${err.message}`);
+      return { error: err.message };
+    }
+  }, []);
 
   const advancePhase = useCallback(async (gameId) => {
     try {
@@ -401,6 +421,7 @@ export const useGameState = () => {
     aiSpeak,
     aiVote,
     castVote,
+    submitHumanAction,
     aiHunterShoot,
     aiAutoNight,
     setCurrentGame,

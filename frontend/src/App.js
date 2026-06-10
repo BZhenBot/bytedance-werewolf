@@ -9,9 +9,16 @@ import AutoPlayStatus, { RunStatusBanner } from './components/AutoPlayStatus';
 import GameTable from './components/GameTable';
 import HistoryPage from './components/history/HistoryPage';
 import MemoryPage from './components/memory/MemoryPage';
+import AgentSelector from './components/AgentSelector';
+import ReportsPage from './components/ReportsPage';
+import LatestRealLLMEvidence from './components/LatestRealLLMEvidence';
+import ExcellenceScorecard from './components/ExcellenceScorecard';
+import MissionNavigation from './components/MissionNavigation';
+import WorkspaceEvidenceSummary from './components/WorkspaceEvidenceSummary';
 import { useGameState } from './hooks/useGameState';
 import { apiFetch, ENDPOINTS } from './api';
 import { getPhaseLabel } from './utils/constants';
+import { buildSpeechFeedEvents } from './utils/speechFeedEvents';
 
 const mockPlayers = {
   player_1: { player_id: 'player_1', role: 'werewolf', reasoning_summary: '根据发言分析，P5可能是预言家，今晚考虑刀杀他', confidence: 0.85, last_action: { action: 'kill', target: 'player_5' }, timestamp: Date.now() / 1000 - 100 },
@@ -58,15 +65,211 @@ const mockEvents = [
 
 const mockGameState = {
   game_id: 'mock_game_001',
-  phase: 'night',
-  day_count: 2,
+  phase: 'day',
+  subphase: 'day_discussion',
+  day_count: 1,
   alive_players: ['player_2', 'player_3', 'player_4', 'player_5', 'player_6', 'player_7', 'player_8', 'player_9', 'player_10', 'player_11', 'player_12'],
   eliminated_players: ['player_1'],
   vote_results: { player_1: 3, player_5: 2 },
   votes: { player_5: 'player_1', player_6: 'abstain', player_7: 'player_1', player_2: 'player_5', player_3: 'player_5' },
   players: mockPlayers,
   winner: null,
-  current_actor: 'player_2'
+  current_actor: 'player_2',
+  llm_stats: {
+    model_used: 'deepseek-v4-flash',
+    llm_call_count: 24,
+    total_tokens: 38640,
+    total_prompt_tokens: 29120,
+    total_completion_tokens: 9520,
+    average_latency_ms: 1640,
+    estimated_cost: 0.4286,
+    fallback_count: 0,
+    representative_speeches: [
+      { message: 'P5 以查验结果建立公共事实锚点，明确要求所有好人集中票型。' },
+      { message: 'P1 选择反打预言家身份，但缺少可验证信息，导致防守可信度下降。' }
+    ],
+    key_vote_explanations: [
+      { reason: 'P7 将 P5 的查杀与 P1 的反应时间合并判断，形成决定性归票。' },
+      { reason: 'P6 弃票未进入任何玩家票仓，保留了当前票差压力。' }
+    ]
+  },
+  summary: {
+    winner: 'good',
+    mvp: { name: 'P5 预言家', player_id: 'player_5' },
+    scapegoat: { name: 'P1 狼人', player_id: 'player_1' },
+    best_speech: {
+      name: 'P7 猎人',
+      player_id: 'player_7',
+      content: '如果被投票出局，我会带走最可疑的玩家。'
+    },
+    timeline_summary: '好人阵营依靠首日查杀、关键归票与猎人开枪建立优势，最终压缩狼人阵营生存空间。',
+    key_turning_points: [
+      'P5 首日公开查杀 P1，迫使狼人阵营提前防守。',
+      'P6 弃票没有进入玩家票仓，让 P1 与 P5 的票差保持紧张。',
+      'P7 出局后开枪带走 P3，直接削弱狼人阵营。'
+    ],
+    decisive_vote: { voter_name: 'P7 猎人', target_name: 'P1 狼人' },
+    share_text: '示例复盘：好人阵营通过查杀、归票和猎人开枪建立优势。'
+  }
+};
+
+const BoardPreview = () => {
+  const seats = Array.from({ length: 12 }, (_, index) => index + 1);
+  return (
+    <div className="arena-glass-strong rounded-2xl p-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <div className="text-sm font-bold text-white">12 人标准局</div>
+          <div className="text-xs text-gray-500">4 狼人 / 4 神职 / 4 平民</div>
+        </div>
+        <div className="rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-200">
+          Public-safe
+        </div>
+      </div>
+      <div className="mt-4 grid grid-cols-4 gap-2">
+        {seats.map(seat => (
+          <div key={seat} className="aspect-[1.15] rounded-xl border border-white/10 bg-gradient-to-br from-slate-800/85 to-slate-950/90 p-2 shadow-lg">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-gray-200">P{seat}</span>
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            </div>
+            <div className="mt-2 h-1.5 rounded bg-gray-700" />
+            <div className="mt-1.5 h-1.5 w-2/3 rounded bg-gray-800" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+        <div className="rounded-md bg-red-500/10 px-2 py-2 text-red-200">欺骗识别</div>
+        <div className="rounded-md bg-cyan-500/10 px-2 py-2 text-cyan-200">推理协作</div>
+        <div className="rounded-md bg-amber-500/10 px-2 py-2 text-amber-200">投票博弈</div>
+      </div>
+    </div>
+  );
+};
+
+const EmptyLiveWorkspace = ({
+  llmStatus,
+  onOpenHistory,
+  onOpenReports,
+  onStartGame,
+  disabled,
+  mockEnabled,
+  onLoadMock,
+  savedGameId,
+  onResumeGame,
+}) => {
+  const configured = !!llmStatus?.configured;
+  return (
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <section className="arena-glass-strong rounded-3xl p-4 md:p-6">
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div>
+            <div className="arena-chip inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em]">Multi-Agent Evaluation Console</div>
+            <h2 className="arena-title mt-3 text-3xl font-black text-white md:text-5xl">狼人杀企业级评测控制台</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-gray-300 md:text-base">
+              用真实 LLM 对局、可审计决策链和跨局记忆评估 Agent 的协作、欺骗识别、推理稳定性与安全隔离。
+            </p>
+          </div>
+          <div className={`rounded-2xl border px-4 py-3 text-sm font-semibold shadow-lg ${
+            configured ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' : 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+          }`}>
+            {configured ? `Real LLM 已配置 · ${llmStatus.model_name || 'unknown'}` : '真实 LLM 未配置'}
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <WorkspaceEvidenceSummary
+            laneLabel="Command Deck"
+            title="指挥台证据摘要"
+            subtitle="Live 首屏只展示运行必需信息：实时状态、真实 LLM、标准 Demo 与治理信号。"
+            statusLabel={configured ? 'Real LLM 已配置' : '真实 LLM 未配置'}
+            statusDetail={configured ? `${llmStatus.model_name || 'unknown'} · 可进入正式对局` : '当前只能使用离线/Mock 预览，不可作为正式证据'}
+            statusTone={configured ? 'emerald' : 'amber'}
+            stats={[
+              {
+                label: 'LLM 调用',
+                value: Number(llmStatus?.llm_call_count || 0).toLocaleString(),
+                detail: `${Number(llmStatus?.total_tokens || 0).toLocaleString()} tokens`,
+                tone: configured ? 'emerald' : 'gray',
+              },
+              {
+                label: '费用估算',
+                value: `¥${Number(llmStatus?.estimated_cost || 0).toFixed(4)}`,
+                detail: `平均延迟 ${Number(llmStatus?.average_latency_ms || 0).toFixed(0)}ms`,
+                tone: 'rose',
+              },
+              {
+                label: '标准 Demo',
+                value: '3 局 / 10 天',
+                detail: 'preset_20 · max_workers=1',
+                tone: 'blue',
+              },
+              {
+                label: '治理能力',
+                value: 'Memory + Fallback',
+                detail: '公开 / 私有 / debug 信息隔离',
+                tone: 'amber',
+              },
+            ]}
+          />
+        </div>
+
+        <div className="mt-4">
+          <ExcellenceScorecard onOpenReports={onOpenReports} />
+        </div>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <BoardPreview />
+          <div className="arena-glass rounded-2xl p-4">
+            <div className="text-sm font-bold text-white">评审主证据</div>
+            <div className="mt-2 text-xs leading-relaxed text-gray-400">
+              Reports 默认只展示符合 `use_real_llm=true`、`game_count>=3`、`success_count>=3`、`failure_count=0`、`max_days=10`、`max_workers=1` 的标准报告。
+            </div>
+            <div className="mt-4 space-y-2">
+              <button
+                type="button"
+                onClick={onOpenReports}
+                className="w-full rounded-xl bg-emerald-500 px-3 py-2 text-sm font-semibold text-gray-950 shadow-lg shadow-emerald-950/40 hover:bg-emerald-400"
+              >
+                打开 Reports
+              </button>
+              <button
+                type="button"
+                onClick={onOpenHistory}
+                className="w-full rounded-xl border border-white/15 px-3 py-2 text-sm font-semibold text-gray-200 hover:bg-white/10"
+              >
+                查看 History
+              </button>
+            </div>
+            <div className="mt-4 rounded-xl border border-white/10 bg-black/35 p-3 font-mono text-[11px] leading-relaxed text-gray-300">
+              cd backend && python3 scripts/run_batch_games.py --use-real-llm --confirm-real-llm-cost-and-writes --agent-pool preset_20 --num-games 3 --max-workers 1 --max-days 10
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <LatestRealLLMEvidence onOpenHistory={onOpenHistory} />
+        </div>
+
+        {(mockEnabled || savedGameId) && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {mockEnabled && (
+              <button onClick={onLoadMock} className="rounded-md border border-blue-400/30 bg-blue-500/10 px-3 py-2 text-sm font-semibold text-blue-200 hover:bg-blue-500/20">
+                加载示例观战局
+              </button>
+            )}
+            {savedGameId && (
+              <button onClick={onResumeGame} className="rounded-md border border-purple-400/30 bg-purple-500/10 px-3 py-2 text-sm font-semibold text-purple-200 hover:bg-purple-500/20">
+                继续上次对局
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      <AgentSelector playerCount={12} onStart={onStartGame} disabled={disabled} />
+    </div>
+  );
 };
 
 const App = () => {
@@ -78,7 +281,9 @@ const App = () => {
   const [llmCallCount, setLlmCallCount] = useState(0);
   const [isLoadingGame, setIsLoadingGame] = useState(false);
   const [manualRun, setManualRun] = useState(null);
+  const [humanActionDraft, setHumanActionDraft] = useState({ actionType: '', targetId: '', message: '' });
   const [activeTab, setActiveTab] = useState('live');
+  const [llmStatus, setLlmStatus] = useState(null);
 
   const {
     currentGame,
@@ -95,6 +300,7 @@ const App = () => {
     aiSpeak,
     aiVote,
     castVote,
+    submitHumanAction,
     aiHunterShoot,
     aiAutoNight,
     pauseGame,
@@ -107,6 +313,18 @@ const App = () => {
     resetCurrentGame,
     savedGameId
   } = useGameState();
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch(ENDPOINTS.llmStatus())
+      .then(data => {
+        if (!cancelled) setLlmStatus(data);
+      })
+      .catch(() => {
+        if (!cancelled) setLlmStatus({ configured: false, mode: 'unknown' });
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   const gameState = useMockData ? mockGameState : realGameState;
   const events = useMockData ? mockEvents : realEvents;
@@ -128,11 +346,15 @@ const App = () => {
       })
       .filter(Boolean);
   }, [events, gameState?.day_count, gameState?.day]);
+  const speechFeedEvents = useMemo(
+    () => buildSpeechFeedEvents(events, gameState),
+    [events, gameState]
+  );
 
-  const handleStartGame = useCallback(async (playerCount = 12) => {
+  const handleStartGame = useCallback(async (playerCount = 12, agentIds = [], options = {}) => {
     setUseMockData(false);
     setIsLoadingGame(true);
-    const result = await startGame(playerCount);
+    const result = await startGame(playerCount, agentIds, options);
     if (result?.game_id) {
       await fetchGameState(result.game_id);
     }
@@ -180,6 +402,85 @@ const App = () => {
   }, []);
 
   const alivePlayers = useMemo(() => gameState?.alive_players || [], [gameState?.alive_players]);
+  const discussionTurnPlayers = useMemo(
+    () => (gameState?.discussion_participants || []).map(item => item?.player_id || item).filter(Boolean),
+    [gameState?.discussion_participants]
+  );
+  const pendingHumanAction = useMemo(() => gameState?.pending_human_action || null, [gameState?.pending_human_action]);
+  const actionNeedsTarget = useMemo(() => new Set(['kill', 'check', 'heal', 'poison', 'guard', 'vote', 'shoot']), []);
+
+  useEffect(() => {
+    if (!pendingHumanAction) return;
+    const defaultAction = pendingHumanAction.allowed_actions?.[0] || 'pass';
+    const needsTarget = actionNeedsTarget.has(defaultAction);
+    const defaultTarget = needsTarget ? (pendingHumanAction.legal_targets?.[0] || '') : '';
+    setHumanActionDraft({
+      actionType: defaultAction,
+      targetId: defaultTarget,
+      message: defaultAction === 'speak' || defaultAction === 'discuss' ? '我暂时没有补充。' : ''
+    });
+  }, [pendingHumanAction, actionNeedsTarget]);
+
+  const handleSubmitHumanAction = useCallback(async () => {
+    if (!currentGame || !pendingHumanAction) return;
+
+    const actionType = humanActionDraft.actionType || pendingHumanAction.allowed_actions?.[0] || 'pass';
+    const payload = {
+      player_id: pendingHumanAction.player_id,
+      action_type: actionType,
+    };
+
+    if (actionNeedsTarget.has(actionType)) {
+      payload.target_id = humanActionDraft.targetId || pendingHumanAction.legal_targets?.[0];
+    }
+    if (actionType === 'speak' || actionType === 'discuss') {
+      payload.message = humanActionDraft.message?.trim() || '我暂时没有补充。';
+    }
+    if (pendingHumanAction.discussion_type) {
+      payload.discussion_type = pendingHumanAction.discussion_type;
+    }
+    if (pendingHumanAction.discussion_turn_id) {
+      payload.discussion_turn_id = pendingHumanAction.discussion_turn_id;
+    }
+    if (pendingHumanAction.discussion_topic) {
+      payload.topic = pendingHumanAction.discussion_topic;
+    }
+    if (pendingHumanAction.discussion_intent) {
+      payload.intent = pendingHumanAction.discussion_intent;
+    }
+
+    setManualRun({
+      active: true,
+      type: 'human',
+      label: `正在提交 Human 行动 (${pendingHumanAction.player_id})`,
+      completed: 0,
+      total: 1,
+    });
+    const result = await submitHumanAction(currentGame, payload);
+    if (result?.error) {
+      setManualRun({
+        active: false,
+        type: 'human',
+        label: `正在提交 Human 行动 (${pendingHumanAction.player_id})`,
+        completed: 0,
+        total: 1,
+        error: result.error
+      });
+      return;
+    }
+    await fetchGameState(currentGame);
+    setManualRun(null);
+  }, [
+    currentGame,
+    pendingHumanAction,
+    humanActionDraft.actionType,
+    humanActionDraft.targetId,
+    humanActionDraft.message,
+    actionNeedsTarget,
+    submitHumanAction,
+    fetchGameState
+  ]);
+
   const handleAllAiAct = useCallback(async () => {
     if (!currentGame) return;
     setManualRun({ active: true, type: 'act', label: '正在执行夜晚阶段', completed: 0, total: 1 });
@@ -191,7 +492,10 @@ const App = () => {
     await fetchGameState(currentGame);
     setManualRun(null);
   }, [currentGame, aiAutoNight, fetchGameState]);
-  const handleAllAiSpeak = useCallback(() => runBatch(alivePlayers, handleAiSpeak), [alivePlayers, handleAiSpeak, runBatch]);
+  const handleAllAiSpeak = useCallback(() => {
+    const queue = gameState?.phase === 'discussion' ? discussionTurnPlayers : alivePlayers;
+    return runBatch(queue, handleAiSpeak);
+  }, [gameState?.phase, discussionTurnPlayers, alivePlayers, handleAiSpeak, runBatch]);
   const handleAllAiVote = useCallback(() => runBatch(alivePlayers, handleAiVote), [alivePlayers, handleAiVote, runBatch]);
   const handleAllAbstain = useCallback(() => {
     if (!currentGame) return;
@@ -352,6 +656,73 @@ const App = () => {
       )}
       <AutoPlayStatus isAutoPlaying={isAutoPlaying} currentStep={autoPlayStep} llmCalls={llmCallCount} phase={gameState?.phase} />
       <RunStatusBanner run={manualRun} />
+      {pendingHumanAction && (
+        <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+          <div className="flex flex-wrap items-center gap-2 text-amber-200">
+            <span className="font-bold">Human 回合</span>
+            <span className="text-xs px-2 py-1 rounded-full bg-amber-700/40 border border-amber-500/40">
+              {pendingHumanAction.phase}{pendingHumanAction.subphase ? ` / ${pendingHumanAction.subphase}` : ''}
+            </span>
+            <span className="text-sm">当前玩家：{pendingHumanAction.player_id}</span>
+          </div>
+          <div className="mt-3 grid grid-cols-1 md:grid-cols-4 gap-2">
+            <select
+              value={humanActionDraft.actionType}
+              onChange={(event) => {
+                const nextAction = event.target.value;
+                const nextNeedsTarget = actionNeedsTarget.has(nextAction);
+                setHumanActionDraft(prev => ({
+                  ...prev,
+                  actionType: nextAction,
+                  targetId: nextNeedsTarget ? (pendingHumanAction.legal_targets?.[0] || '') : ''
+                }));
+              }}
+              className="rounded-lg border border-amber-500/40 bg-gray-900/80 px-3 py-2 text-sm text-amber-100"
+            >
+              {(pendingHumanAction.allowed_actions || []).map(action => (
+                <option key={action} value={action}>{action}</option>
+              ))}
+            </select>
+
+            {actionNeedsTarget.has(humanActionDraft.actionType) ? (
+              <select
+                value={humanActionDraft.targetId}
+                onChange={(event) => setHumanActionDraft(prev => ({ ...prev, targetId: event.target.value }))}
+                className="rounded-lg border border-amber-500/40 bg-gray-900/80 px-3 py-2 text-sm text-amber-100"
+              >
+                {(pendingHumanAction.legal_targets || []).map(target => (
+                  <option key={target} value={target}>{target}</option>
+                ))}
+              </select>
+            ) : (
+              <div className="rounded-lg border border-dashed border-amber-500/30 px-3 py-2 text-xs text-amber-100/70">
+                当前动作无需目标
+              </div>
+            )}
+
+            {humanActionDraft.actionType === 'speak' || humanActionDraft.actionType === 'discuss' ? (
+              <input
+                value={humanActionDraft.message}
+                onChange={(event) => setHumanActionDraft(prev => ({ ...prev, message: event.target.value }))}
+                className="rounded-lg border border-amber-500/40 bg-gray-900/80 px-3 py-2 text-sm text-amber-100"
+                placeholder="输入 Human 发言内容"
+              />
+            ) : (
+              <div className="rounded-lg border border-dashed border-amber-500/30 px-3 py-2 text-xs text-amber-100/70">
+                当前动作无需发言文本
+              </div>
+            )}
+
+            <button
+              onClick={handleSubmitHumanAction}
+              disabled={actionNeedsTarget.has(humanActionDraft.actionType) && !(humanActionDraft.targetId || pendingHumanAction.legal_targets?.[0])}
+              className="rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-500 disabled:cursor-not-allowed disabled:bg-gray-600"
+            >
+              提交 Human 行动
+            </button>
+          </div>
+        </div>
+      )}
       <GameHeader
         gameId={gameState?.game_id}
         phase={gameState?.phase}
@@ -366,6 +737,7 @@ const App = () => {
         onViewModeChange={handleViewModeChange}
         gameMode="ai"
         players={gameState?.players}
+        llmStatus={llmStatus}
       />
 
       {useMockData && (
@@ -383,11 +755,17 @@ const App = () => {
 
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-4">
         <div className="space-y-4">
-          <GameTable gameState={gameState} selectedPlayer={selectedPlayer} onPlayerSelect={setSelectedPlayer} isAutoPlaying={isAutoPlaying} />
+          <GameTable
+            gameState={gameState}
+            selectedPlayer={selectedPlayer}
+            onPlayerSelect={setSelectedPlayer}
+            isAutoPlaying={isAutoPlaying}
+            viewMode={viewMode}
+          />
           <PhaseProgress phase={gameState?.phase} subphase={gameState?.subphase} />
-          <div className="bg-gray-800/80 rounded-2xl p-4 border border-gray-700">
-            <h2 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-              <span>💬</span> 公开发言流
+          <div className="rounded-lg border border-gray-700 bg-gray-900/70 p-4">
+            <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-white">
+              公开发言流
               <span className="text-sm font-normal text-gray-400 ml-auto">{getPhaseLabel(gameState?.phase)}</span>
             </h2>
             <div className="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
@@ -400,7 +778,7 @@ const App = () => {
                     : `当前查看第 ${gameState?.day_count || 1} 天发言`}
             </div>
             <SpeechFeed
-              speeches={events.filter(e => (e.event_type || e.type) === 'speech' || (e.event_type || e.type) === 'discussion')}
+              speeches={speechFeedEvents}
               viewMode={viewMode}
               players={gameState?.players}
               phase={gameState?.phase}
@@ -441,7 +819,7 @@ const App = () => {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900">
+    <div className="arena-shell min-h-screen">
       <div className="p-4 md:p-6">
         <div className="max-w-[1440px] mx-auto">
           {error && (
@@ -452,58 +830,26 @@ const App = () => {
             </div>
           )}
 
-          <div className="mb-5 flex flex-wrap gap-2 rounded-2xl border border-gray-700 bg-gray-800/70 p-2">
-            {[
-              ['live', 'Live Game'],
-              ['history', 'History'],
-              ['memory', 'Agent Memory'],
-              ['reports', 'Reports / Evaluation'],
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                onClick={() => setActiveTab(key)}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${activeTab === key ? 'bg-emerald-500 text-white' : 'text-gray-300 hover:bg-gray-700'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <MissionNavigation activeTab={activeTab} onTabChange={setActiveTab} />
 
           {activeTab === 'history' ? (
             <HistoryPage />
           ) : activeTab === 'memory' ? (
             <MemoryPage />
           ) : activeTab === 'reports' ? (
-            <div className="rounded-2xl border border-gray-700 bg-gray-800/80 p-6 text-gray-300">
-              <h2 className="text-2xl font-bold text-white mb-2">Reports / Evaluation</h2>
-              <p className="text-sm">批量评测报告输出到 <code className="text-emerald-300">reports/batch_*.json</code> 和 <code className="text-emerald-300">reports/batch_*.md</code>。</p>
-              <p className="text-sm mt-2">运行命令：<code className="text-emerald-300">cd backend && python scripts/run_batch_games.py --num-games 10 --max-workers 2</code></p>
-            </div>
+            <ReportsPage />
           ) : gameState?.game_id || useMockData ? renderLiveView() : (
-            <div className="flex flex-col items-center justify-center py-20">
-              <div className="text-7xl mb-6 animate-bounce">🐺</div>
-              <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">狼人杀 Multi-Agent Arena</h2>
-              <p className="text-gray-400 mb-10 text-center max-w-xl">观看AI智能体之间的精彩博弈！体验多Agent狼人杀系统的独特魅力。</p>
-              <div className="flex gap-4 flex-wrap justify-center">
-                <button onClick={() => handleStartGame(12)} className="px-10 py-4 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white font-bold text-xl rounded-xl transition-all duration-300 shadow-lg hover:shadow-green-500/30 hover:scale-105">🎮 开始游戏</button>
-                {mockEnabled && <button onClick={() => setUseMockData(true)} className="px-10 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xl rounded-xl transition-all duration-300 shadow-lg hover:shadow-blue-500/30 hover:scale-105">📊 加载示例数据</button>}
-                {savedGameId && <button onClick={handleResumeGame} className="px-10 py-4 bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-700 hover:to-fuchsia-700 text-white font-bold text-xl rounded-xl transition-all duration-300 shadow-lg hover:shadow-purple-500/30 hover:scale-105">⏯️ 继续上次对局</button>}
-              </div>
-              <div className="mt-12 grid grid-cols-2 md:grid-cols-4 gap-4 text-center max-w-2xl">
-                <div className="p-5 bg-gray-800/50 rounded-xl border border-gray-700"><div className="text-3xl mb-2">👥</div><div className="text-lg text-white font-bold">12人局</div></div>
-                <div className="p-5 bg-gray-800/50 rounded-xl border border-gray-700"><div className="text-3xl mb-2">🐺</div><div className="text-lg text-red-400 font-bold">4狼人</div></div>
-                <div className="p-5 bg-gray-800/50 rounded-xl border border-gray-700"><div className="text-3xl mb-2">🔮</div><div className="text-lg text-purple-400 font-bold">4神民</div></div>
-                <div className="p-5 bg-gray-800/50 rounded-xl border border-gray-700"><div className="text-3xl mb-2">👤</div><div className="text-lg text-blue-400 font-bold">4平民</div></div>
-              </div>
-              <div className="mt-10 p-6 bg-blue-900/20 rounded-xl border border-blue-500/30 max-w-2xl">
-                <h3 className="text-lg font-bold text-blue-400 mb-3 flex items-center gap-2"><span>👁️</span> 多种视角模式</h3>
-                <ul className="text-gray-300 space-y-2 text-sm">
-                  <li className="flex items-start gap-2"><span className="text-green-400">✓</span><span>公众视角 (public) - 无隐藏信息泄露，适合观众观看</span></li>
-                  <li className="flex items-start gap-2"><span className="text-green-400">✓</span><span>玩家视角 (player) - 只能看到自己的角色和信息</span></li>
-                  <li className="flex items-start gap-2"><span className="text-green-400">✓</span><span>调试视角 (debug) - 上帝视角，查看所有隐藏信息</span></li>
-                </ul>
-              </div>
-            </div>
+            <EmptyLiveWorkspace
+              llmStatus={llmStatus}
+              onOpenHistory={() => setActiveTab('history')}
+              onOpenReports={() => setActiveTab('reports')}
+              onStartGame={handleStartGame}
+              disabled={isLoadingGame}
+              mockEnabled={mockEnabled}
+              onLoadMock={() => setUseMockData(true)}
+              savedGameId={savedGameId}
+              onResumeGame={handleResumeGame}
+            />
           )}
         </div>
       </div>
