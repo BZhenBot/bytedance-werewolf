@@ -1,0 +1,15 @@
+{
+  "agent_id": "unknown_player_2",
+  "style": {
+    "speech_style": "analytical",
+    "aggression": 0.5,
+    "risk_tolerance": 0.5,
+    "claim_tendency": 0.5,
+    "vote_independence": 0.5,
+    "cooperation": 0.5
+  },
+  "strengths": [],
+  "weaknesses": [],
+  "current_training_focus": [],
+  "profile_update_history": []
+}

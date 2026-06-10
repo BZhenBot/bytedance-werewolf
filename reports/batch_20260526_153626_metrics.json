@@ -1,0 +1,69 @@
+{
+  "experiment_config": {
+    "game_count": 2,
+    "player_count": 12,
+    "use_real_llm": false,
+    "memory_enabled": true,
+    "database_enabled": true,
+    "model_name": "deepseek-v4-flash",
+    "timestamp": "20260526_153626"
+  },
+  "win_metrics": {
+    "villager_win_rate": 0,
+    "werewolf_win_rate": 0,
+    "avg_days": 1.0,
+    "avg_actions_per_game": 27.0
+  },
+  "agent_quality": {
+    "fallback_rate": 0.0,
+    "repair_rate": 0.0,
+    "invalid_action_rate": 0.0,
+    "action_source_distribution": {
+      "llm_raw_valid_count": 14,
+      "parser_normalized_count": 0,
+      "manual_json_recovery_count": 0,
+      "deterministic_repair_count": 0,
+      "llm_repair_count": 0,
+      "policy_default_count": 0,
+      "fallback_count": 0,
+      "repair_success_count": 0,
+      "repair_failed_count": 0,
+      "silent_mutation_count": 0
+    },
+    "fallback_root_cause_distribution": {}
+  },
+  "memory_metrics": {
+    "memory_hit_count": 5962,
+    "memory_hit_rate": 110.4074074074074,
+    "lessons_created": 246,
+    "lessons_used": 5962,
+    "memory_usage_count": 5962
+  },
+  "database_metrics": {
+    "games_recorded": 41,
+    "events_recorded": 9057,
+    "decisions_recorded": 1994,
+    "memories_recorded": 246,
+    "memory_usage_count": 5962,
+    "event_metrics": {
+      "vote_count": 395,
+      "abstain_count": 70,
+      "vote_result_count": 47,
+      "vote_tie_count": 20,
+      "hunter_shoot_count": 19
+    }
+  },
+  "event_metrics": {
+    "vote_count": 395,
+    "abstain_count": 70,
+    "vote_result_count": 47,
+    "vote_tie_count": 20,
+    "hunter_shoot_count": 19
+  },
+  "cost_metrics": {
+    "total_tokens": 0,
+    "avg_tokens_per_game": 0.0,
+    "estimated_cost": 0,
+    "avg_llm_latency": 0
+  }
+}

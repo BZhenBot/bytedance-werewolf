@@ -1,0 +1,163 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --arena-ink: #e8eef2;
+  --arena-muted: #93a4ae;
+  --arena-panel: rgba(11, 19, 25, 0.78);
+  --arena-panel-strong: rgba(6, 12, 18, 0.88);
+  --arena-line: rgba(168, 197, 209, 0.18);
+  --arena-gold: #f1b862;
+  --arena-green: #57d99b;
+  --arena-red: #ef6f6c;
+  --arena-cyan: #6bd5e8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--arena-ink);
+  font-family: "Avenir Next", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background:
+    radial-gradient(circle at 14% 12%, rgba(241, 184, 98, 0.18), transparent 32rem),
+    radial-gradient(circle at 82% 8%, rgba(107, 213, 232, 0.13), transparent 34rem),
+    radial-gradient(circle at 52% 82%, rgba(87, 217, 155, 0.11), transparent 30rem),
+    linear-gradient(145deg, #05080d 0%, #0a1720 48%, #10110c 100%);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body::before {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  content: "";
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 54px 54px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), transparent 78%);
+}
+
+body::after {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  background:
+    linear-gradient(115deg, transparent 0 42%, rgba(241, 184, 98, 0.08) 42% 43%, transparent 43% 100%),
+    radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.08), transparent 22rem);
+  opacity: 0.7;
+}
+
+code {
+  font-family: "SFMono-Regular", "Cascadia Code", "Liberation Mono", monospace;
+}
+
+::selection {
+  color: #061018;
+  background: var(--arena-gold);
+}
+
+.arena-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+.arena-glass {
+  border: 1px solid var(--arena-line);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025)),
+    var(--arena-panel);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(18px);
+}
+
+.arena-glass-strong {
+  border: 1px solid var(--arena-line);
+  background:
+    linear-gradient(150deg, rgba(241, 184, 98, 0.1), transparent 38%),
+    var(--arena-panel-strong);
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(20px);
+}
+
+.arena-title {
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.arena-chip {
+  border: 1px solid rgba(241, 184, 98, 0.26);
+  background: rgba(241, 184, 98, 0.11);
+  color: #ffe2ad;
+}
+
+.arena-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.arena-sheen::before {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  background: linear-gradient(120deg, transparent 0 32%, rgba(255, 255, 255, 0.11) 44%, transparent 58% 100%);
+  transform: translateX(-140%);
+  animation: arena-sheen 7s ease-in-out infinite;
+}
+
+.arena-orbit {
+  animation: arena-orbit 18s linear infinite;
+}
+
+.arena-seat-enter {
+  animation: arena-seat-enter 520ms ease both;
+}
+
+.arena-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(241, 184, 98, 0.42) rgba(15, 23, 42, 0.32);
+}
+
+.arena-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.arena-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(241, 184, 98, 0.42);
+}
+
+.arena-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.32);
+}
+
+@keyframes arena-sheen {
+  0%, 58% { transform: translateX(-140%); }
+  78%, 100% { transform: translateX(140%); }
+}
+
+@keyframes arena-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes arena-seat-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

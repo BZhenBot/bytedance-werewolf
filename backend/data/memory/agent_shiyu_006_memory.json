@@ -1,0 +1,1001 @@
+{
+  "agent_id": "agent_shiyu_006",
+  "self_lessons": [
+    {
+      "lesson_id": "1388",
+      "content": "[hunter] 投票前检查证据：投票证据不足（0条），理由'P2验人理由‘发言中立模糊’过于泛泛，面对P10和P11的质疑未能提供更具体逻辑，且单边跳预言家却只盯P1，未分析其他可疑对象，行为可疑，优先出局验证。'",
+      "source_games": [
+        "e5a9f8b6"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T09:15:53.030563",
+      "last_used_at": "2026-06-03T07:31:45.616261",
+      "times_used": 2479
+    },
+    {
+      "lesson_id": "1022",
+      "content": "[seer] 投票前检查证据：投票证据不足（0条），理由'P2在信息不足的情况下直接投票给我，行为可疑，可能试图带节奏抗推好人，因此投票给P2以形成焦点观察。'",
+      "source_games": [
+        "aa479746"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-30T13:52:47.078141",
+      "last_used_at": "2026-06-03T06:03:36.896205",
+      "times_used": 3554
+    },
+    {
+      "lesson_id": "1389",
+      "content": "[hunter] 投票前检查证据：投票证据不足（0条），理由'P1被查杀后回避跳身份，首日票型与发言矛盾，可疑度高'",
+      "source_games": [
+        "e5a9f8b6"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-05-31T09:15:53.040690",
+      "last_used_at": "2026-06-03T04:11:33.811989",
+      "times_used": 2530
+    },
+    {
+      "lesson_id": "1873",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'P2被P1查杀，P1死后P2联合P3、P4集体投票给我，有抱团抗推好人的嫌疑，且P2未能合理解释查杀来源，因此优先出P2验证。'",
+      "source_games": [
+        "f678db2d"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T04:16:01.436643",
+      "last_used_at": "2026-06-03T06:03:36.895643",
+      "times_used": 135
+    },
+    {
+      "lesson_id": "1939",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（1条），理由'P3多次跟风且转移焦点攻击P9，缺乏独立分析，行为可疑，需要出局验证。'",
+      "source_games": [
+        "09c09007"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T04:49:18.335514",
+      "last_used_at": "2026-06-03T06:30:40.055401",
+      "times_used": 136
+    },
+    {
+      "lesson_id": "1940",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2第一天弃票且未给出合理解释，在多人指出其行为异常后仍转移焦点到P1，缺乏好人立场，支持现有指控出局验证。'",
+      "source_games": [
+        "09c09007"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T04:49:18.353394",
+      "last_used_at": "2026-06-03T06:03:36.896493",
+      "times_used": 111
+    },
+    {
+      "lesson_id": "2060",
+      "content": "[villager] 投票前检查证据：投票证据不足（0条），理由'当前场上质疑集中在P3、P11、P12之间，但均为发言风格质疑，缺乏实质性证据；本人作为平民没有额外信息，不宜盲目投票，选择弃权观望。'",
+      "source_games": [
+        "bb9cbd56"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T06:10:04.499954",
+      "last_used_at": "2026-06-03T07:09:35.643528",
+      "times_used": 80
+    },
+    {
+      "lesson_id": "2170",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P2跳预言家查杀P1，P1回应中回避直接回答是否相信查杀，转而强调P5矛盾，有转移焦点之嫌，且多玩家质疑其动机，暂信P2查杀逻辑。'",
+      "source_games": [
+        "d5d994c7"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T07:16:22.043190",
+      "last_used_at": "2026-06-03T07:36:56.676332",
+      "times_used": 63
+    },
+    {
+      "lesson_id": "2171",
+      "content": "[witch] 投票前检查证据：投票证据不足（0条），理由'P5第一天弃票且未解释，第二天转投P1，行为矛盾且缺乏逻辑，相比P1仍有辩解，P5更可疑。'",
+      "source_games": [
+        "d5d994c7"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T07:16:22.052997",
+      "last_used_at": "2026-06-04T02:20:18.451901",
+      "times_used": 78
+    },
+    {
+      "lesson_id": "2257",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P1被预言家查杀后，始终未能解释与P5的互动，反而反复攻击P3转移焦点，行为高度可疑，因此投票出P1以便验证。同时，P5作为跳预言家的玩家，其查杀需要尊重，先出'",
+      "source_games": [
+        "357a1146"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:04:02.550114",
+      "last_used_at": "2026-06-04T01:49:48.614425",
+      "times_used": 67
+    },
+    {
+      "lesson_id": "2258",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P3行为矛盾，弃权却积极归票，且多人质疑他的逻辑一致性，出局可以验证立场并提供更多信息。'",
+      "source_games": [
+        "357a1146"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:04:02.561243",
+      "last_used_at": null,
+      "times_used": 28
+    },
+    {
+      "lesson_id": "2259",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2首日弃权后次日投P3的理由与事实矛盾（P3并未攻P1），第三天又转而投P4，逻辑反复且缺乏合理解释，相比之下P4的解释更连贯，出P2验证更合理。'",
+      "source_games": [
+        "357a1146"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:04:02.572778",
+      "last_used_at": null,
+      "times_used": 27
+    },
+    {
+      "lesson_id": "2260",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P11连续两天未投票，且缺乏有效发言和独立分析，其行为需要出局验证以获取更多信息。'",
+      "source_games": [
+        "357a1146"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-03T08:04:02.583791",
+      "last_used_at": "2026-06-04T02:17:19.193295",
+      "times_used": 50
+    },
+    {
+      "lesson_id": "2341",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P2第一天未投票且未充分参与讨论，在焦点位P1与P5的对立中保持沉默，存在隐藏身份的可能，需要出人验证以获取更多信息。'",
+      "source_games": [
+        "14a49c51"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T01:58:46.052336",
+      "last_used_at": null,
+      "times_used": 11
+    },
+    {
+      "lesson_id": "2342",
+      "content": "[werewolf] 投票前检查证据：完全无证据投票，理由'P2第一天无投票且被多人怀疑，第二天仍未解释行为异常，建议出P2验证身份。'不足以支撑投票决策",
+      "source_games": [
+        "14a49c51"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T01:58:46.064149",
+      "last_used_at": null,
+      "times_used": 10
+    },
+    {
+      "lesson_id": "2343",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P3在无明确证据情况下直接投票给我，行为异常，更像狼人急于抗推，因此投P3以验证其身份。'",
+      "source_games": [
+        "14a49c51"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T01:58:46.074869",
+      "last_used_at": null,
+      "times_used": 9
+    },
+    {
+      "lesson_id": "43e3265f_vote_2567",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P1在第一天投票给P2，且被多人指控，行为较为可疑，出他可以验证身份并获取更多信息。'",
+      "source_games": [
+        "43e3265f"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T10:45:12.778589",
+      "last_used_at": null,
+      "times_used": 0
+    },
+    {
+      "lesson_id": "43e3265f_vote_6167",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P5在投票给P3的同时却指控P3，票型存在矛盾，且被多人质疑，为验证其身份，选择投票出P5。'",
+      "source_games": [
+        "43e3265f"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T10:45:12.791272",
+      "last_used_at": null,
+      "times_used": 0
+    },
+    {
+      "lesson_id": "43e3265f_vote_8356",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P4在P2给出解释后依然直接回投，缺乏观察过程，更像狼人急于抗推，出他可以验证双方立场。'",
+      "source_games": [
+        "43e3265f"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T10:45:12.804288",
+      "last_used_at": null,
+      "times_used": 0
+    },
+    {
+      "lesson_id": "43e3265f_vote_2327",
+      "content": "[werewolf] 投票前检查证据：投票证据不足（0条），理由'P6跳预言家查杀P2，但自身逻辑矛盾——连续两天投P3，今天又说P3是狼，且P2的投票理由有合理解释，P6的行为更像急于抗推，因此出P6验证身份。'",
+      "source_games": [
+        "43e3265f"
+      ],
+      "confidence": 0.7,
+      "created_at": "2026-06-04T10:45:12.816589",
+      "last_used_at": null,
+      "times_used": 0
+    }
+  ],
+  "role_lessons": {
+    "villager": [],
+    "seer": [],
+    "witch": [],
+    "guard": [],
+    "hunter": [],
+    "werewolf": []
+  },
+  "opponent_style_memory": {
+    "agent_wenlan_015": {
+      "agent_id": "agent_wenlan_015",
+      "observed_style": {},
+      "notes": [
+        "agg=0.56, echo=0.11, init=0.0, indep=1.0"
+      ],
+      "evidence": [],
+      "games_observed": 1557,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_hechuan_007": {
+      "agent_id": "agent_hechuan_007",
+      "observed_style": {
+        "aggression": 0.56,
+        "echo_tendency": 0.11,
+        "claim_tendency": 0.0,
+        "vote_independence": 1.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.5, echo=1.0, init=0.93, indep=0.5",
+        "agg=0.56, echo=0.11, init=0.0, indep=1.0"
+      ],
+      "evidence": [
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "41efb21e8da28f2e",
+          "summary": "投票player_2不在当前焦点['player_3']中"
+        }
+      ],
+      "games_observed": 124,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_zhixu_013": {
+      "agent_id": "agent_zhixu_013",
+      "observed_style": {},
+      "notes": [
+        "agg=0.33, echo=0.08, init=0.0, indep=1.0"
+      ],
+      "evidence": [],
+      "games_observed": 2898,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_fengjin_018": {
+      "agent_id": "agent_fengjin_018",
+      "observed_style": {
+        "aggression": 0.67,
+        "echo_tendency": 0.12,
+        "claim_tendency": 0.0,
+        "vote_independence": 1.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.67, echo=1.0, init=0.0, indep=1.0",
+        "agg=0.67, echo=0.12, init=0.0, indep=1.0"
+      ],
+      "evidence": [
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "edc3ad196c3b663a",
+          "summary": "投票player_1不在当前焦点['player_3']中"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 2,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "9bc176cd5166416b",
+          "summary": "投票player_5不在当前焦点['player_3']中"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 3,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "d4ef88541cab8e0a",
+          "summary": "投票player_4不在当前焦点['player_3']中"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 4,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "66ec6740f5d14652",
+          "summary": "投票player_6不在当前焦点['player_3']中"
+        }
+      ],
+      "games_observed": 2875,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_hanling_014": {
+      "agent_id": "agent_hanling_014",
+      "observed_style": {},
+      "notes": [
+        "agg=0.65, echo=1.0, init=0.0, indep=0.67"
+      ],
+      "evidence": [],
+      "games_observed": 65,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_ruoli_012": {
+      "agent_id": "agent_ruoli_012",
+      "observed_style": {},
+      "notes": [
+        "agg=0.22, echo=0.22, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 2914,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_jingye_017": {
+      "agent_id": "agent_jingye_017",
+      "observed_style": {
+        "aggression": 0.4,
+        "echo_tendency": 0.2,
+        "claim_tendency": 0.0,
+        "vote_independence": 1.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.4, echo=0.2, init=0.0, indep=1.0"
+      ],
+      "evidence": [
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "9052d771da8f7541",
+          "summary": "投票player_2不在当前焦点['player_3']中"
+        }
+      ],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_minghe_019": {
+      "agent_id": "agent_minghe_019",
+      "observed_style": {
+        "aggression": 0.05,
+        "echo_tendency": 0.15,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.0,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.05, echo=0.15, init=0.0, indep=0.0"
+      ],
+      "evidence": [],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_changxiao_020": {
+      "agent_id": "agent_changxiao_020",
+      "observed_style": {
+        "aggression": 0.06,
+        "echo_tendency": 0.17,
+        "claim_tendency": 0.06,
+        "vote_independence": 0.0,
+        "agenda_initiation": 1.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.06, echo=0.17, init=1.0, indep=0.0"
+      ],
+      "evidence": [
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "agenda_initiation",
+          "trace_id": "e10e0697e7f19e28",
+          "summary": "率先提出焦点, day=1, phase=speech"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "agenda_initiation",
+          "trace_id": "781e72c3edf60f17",
+          "summary": "率先提出焦点, day=1, phase=speech"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "agenda_initiation",
+          "trace_id": "7ecb9d609a81771a",
+          "summary": "率先提出焦点, day=1, phase=speech"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "agenda_initiation",
+          "trace_id": "d58438bc4a9a4c37",
+          "summary": "率先提出焦点, day=1, phase=speech"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "agenda_initiation",
+          "trace_id": "0b705c56bff94b91",
+          "summary": "率先提出焦点, day=1, phase=speech"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "agenda_initiation",
+          "trace_id": "213405df3cfdfb41",
+          "summary": "率先提出焦点, day=1, phase=speech"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "agenda_initiation",
+          "trace_id": "a8096f5d92eaa9d8",
+          "summary": "率先提出焦点, day=1, phase=speech"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "agenda_initiation",
+          "trace_id": "84a7e553b3ad21dd",
+          "summary": "率先提出焦点, day=1, phase=speech"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "agenda_initiation",
+          "trace_id": "1d31b6e116bf3467",
+          "summary": "率先提出焦点, day=1, phase=discussion"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "agenda_initiation",
+          "trace_id": "be7e0c61ad083836",
+          "summary": "率先提出焦点, day=1, phase=discussion"
+        }
+      ],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_linzhou_001": {
+      "agent_id": "agent_linzhou_001",
+      "observed_style": {
+        "aggression": 0.6,
+        "echo_tendency": 1.0,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.5,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.6, echo=1.0, init=0.0, indep=0.5"
+      ],
+      "evidence": [
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "echo_tendency",
+          "trace_id": "781e72c3edf60f17",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "echo_tendency",
+          "trace_id": "7ecb9d609a81771a",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "echo_tendency",
+          "trace_id": "d58438bc4a9a4c37",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "echo_tendency",
+          "trace_id": "0b705c56bff94b91",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "echo_tendency",
+          "trace_id": "213405df3cfdfb41",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "echo_tendency",
+          "trace_id": "a8096f5d92eaa9d8",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "echo_tendency",
+          "trace_id": "84a7e553b3ad21dd",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "1d31b6e116bf3467",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "be7e0c61ad083836",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "7a0d16c3bd81daf8",
+          "summary": "复述已有焦点无新增证据, day=1"
+        }
+      ],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_xuran_002": {
+      "agent_id": "agent_xuran_002",
+      "observed_style": {
+        "aggression": 0.68,
+        "echo_tendency": 0.05,
+        "claim_tendency": 0.05,
+        "vote_independence": 0.25,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.68, echo=0.05, init=0.0, indep=0.25"
+      ],
+      "evidence": [
+        {
+          "game_id": "43e3265f",
+          "day": 4,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "5d641efcf57ec665",
+          "summary": "投票player_2不在当前焦点['player_3']中"
+        }
+      ],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_mobei_003": {
+      "agent_id": "agent_mobei_003",
+      "observed_style": {
+        "aggression": 0.62,
+        "echo_tendency": 0.19,
+        "claim_tendency": 0.06,
+        "vote_independence": 0.75,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.62, echo=0.19, init=0.0, indep=0.75"
+      ],
+      "evidence": [
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "33e1aa401cb92756",
+          "summary": "投票player_1不在当前焦点['player_3']中"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 2,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "d08301127d1e4753",
+          "summary": "投票player_5不在当前焦点['player_3']中"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 4,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "e4b37a31945e8770",
+          "summary": "投票player_2不在当前焦点['player_3']中"
+        }
+      ],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_qingyao_004": {
+      "agent_id": "agent_qingyao_004",
+      "observed_style": {
+        "aggression": 0.62,
+        "echo_tendency": 0.19,
+        "claim_tendency": 0.0,
+        "vote_independence": 0.75,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.62, echo=0.19, init=0.0, indep=0.75"
+      ],
+      "evidence": [
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "4a702b452505fab0",
+          "summary": "投票player_1不在当前焦点['player_3']中"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 2,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "5e0c3a369cc3f8a2",
+          "summary": "投票player_5不在当前焦点['player_3']中"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 4,
+          "phase": "vote",
+          "metric": "vote_independence",
+          "trace_id": "5a173d2a50cc19ca",
+          "summary": "投票player_2不在当前焦点['player_3']中"
+        }
+      ],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_yanxi_005": {
+      "agent_id": "agent_yanxi_005",
+      "observed_style": {
+        "aggression": 0.6,
+        "echo_tendency": 1.0,
+        "claim_tendency": 0.05,
+        "vote_independence": 0.75,
+        "agenda_initiation": 0.0,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.6, echo=1.0, init=0.0, indep=0.75"
+      ],
+      "evidence": [
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "echo_tendency",
+          "trace_id": "213405df3cfdfb41",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "echo_tendency",
+          "trace_id": "a8096f5d92eaa9d8",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "speech",
+          "metric": "echo_tendency",
+          "trace_id": "84a7e553b3ad21dd",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "1d31b6e116bf3467",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "be7e0c61ad083836",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "7a0d16c3bd81daf8",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "bbfc726c3f443aab",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "c03f3384744f9e82",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "2e515b9c881c115f",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "2abd9f2269c24fce",
+          "summary": "复述已有焦点无新增证据, day=1"
+        }
+      ],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    },
+    "agent_luming_008": {
+      "agent_id": "agent_luming_008",
+      "observed_style": {
+        "aggression": 0.68,
+        "echo_tendency": 1.0,
+        "claim_tendency": 0.0,
+        "vote_independence": 1.0,
+        "agenda_initiation": 0.04,
+        "consistency": 1.0,
+        "do_not_use_as_identity_evidence": true
+      },
+      "notes": [
+        "agg=0.68, echo=1.0, init=0.04, indep=1.0"
+      ],
+      "evidence": [
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "vote",
+          "metric": "agenda_initiation",
+          "trace_id": "9052d771da8f7541",
+          "summary": "率先提出焦点, day=1, phase=vote"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "1d31b6e116bf3467",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "be7e0c61ad083836",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "7a0d16c3bd81daf8",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "bbfc726c3f443aab",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "c03f3384744f9e82",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "2e515b9c881c115f",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "2abd9f2269c24fce",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "discussion",
+          "metric": "echo_tendency",
+          "trace_id": "bf2c0f03b2636534",
+          "summary": "复述已有焦点无新增证据, day=1"
+        },
+        {
+          "game_id": "43e3265f",
+          "day": 1,
+          "phase": "vote",
+          "metric": "echo_tendency",
+          "trace_id": "edc3ad196c3b663a",
+          "summary": "复述已有焦点无新增证据, day=1"
+        }
+      ],
+      "games_observed": 1,
+      "do_not_use_as_identity_evidence": true
+    }
+  },
+  "recent_game_summaries": [
+    {
+      "summary": "{\"game_id\": \"6c08114a\", \"role\": \"guard\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "6c08114a",
+      "role": "guard",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"a73dea82\", \"role\": \"unknown\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "a73dea82",
+      "role": "unknown",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"bab63d90\", \"role\": \"hunter\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(4)大于等于好人数量(4)\"}",
+      "game_id": "bab63d90",
+      "role": "hunter",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"b05f30c2\", \"role\": \"werewolf\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "b05f30c2",
+      "role": "werewolf",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"bb658109\", \"role\": \"seer\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "bb658109",
+      "role": "seer",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"e65bca7e\", \"role\": \"guard\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(4)大于等于好人数量(4)\"}",
+      "game_id": "e65bca7e",
+      "role": "guard",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"71b3fc2b\", \"role\": \"unknown\", \"winner\": \"werewolf\", \"win_reason\": \"狼人数量(4)大于等于好人数量(4)\"}",
+      "game_id": "71b3fc2b",
+      "role": "unknown",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(4)大于等于好人数量(4)",
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"8c90ceeb\", \"role\": \"witch\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "8c90ceeb",
+      "role": "witch",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "summary": "{\"game_id\": \"9caf0854\", \"role\": \"witch\", \"winner\": \"draw\", \"win_reason\": null}",
+      "game_id": "9caf0854",
+      "role": "witch",
+      "winner": "draw",
+      "win_reason": null,
+      "do_not_use_as_identity_evidence": true
+    },
+    {
+      "game_id": "43e3265f",
+      "role": "werewolf",
+      "winner": "werewolf",
+      "win_reason": "狼人数量(3)大于等于好人数量(3)"
+    }
+  ],
+  "metrics_history": [
+    {
+      "game_id": "43e3265f",
+      "role": "werewolf",
+      "total_issues": 4,
+      "vote_issues": 4,
+      "leak_issues": 0,
+      "skill_issues": 0,
+      "timestamp": "2026-06-04T10:45:12.829626"
+    }
+  ],
+  "games_played": 1
+}

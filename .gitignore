@@ -1,64 +1,38 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-dist/
-build/
-.eggs/
-*.egg
-.venv/
-venv/
-env/
-
-# Node
-node_modules/
-.next/
-out/
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Env
 .env
 .env.local
-.env*.local
+*.env
+!.env.example
 
-# Logs
-*.log
-nohup.out
-
-# Coverage
-htmlcov/
-.coverage
+__pycache__/
+*.pyc
 .pytest_cache/
+.venv/
+venv/
 
-# Playwright MCP
-.playwright-mcp/
+node_modules/
+frontend/build/
+build/
+dist/
 
-# Spec workflow (templates)
-.spec-workflow/
+backend/logs/
+backend/runtime/
+logs/
+.playwright-cli/
+output/
+*_llm_full.json
+*_llm_output.json
+batch_summary.json
+evaluation_report.json
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
 
-# Serena
-.serena/
+tmp_*.py
+fix_*.py
+*.old
 
-# Claude Code
-.claude/
-
-# Article PDFs (copyright)
-article/
-
-# Screenshots
-*.png
-
-# Build artifacts
-tsconfig.tsbuildinfo
-
-# Output (game results are runtime data, not source)
-outputs/
+.DS_Store
+.vscode/
+.idea/

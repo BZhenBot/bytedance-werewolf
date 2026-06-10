@@ -1,0 +1,1028 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>基于狼人杀场景的 LLM 多智能体博弈、记忆与治理实验平台</title>
+  <style>
+    :root {
+      --ink: #121826;
+      --muted: #5f6b7a;
+      --soft: #eef3f8;
+      --line: #d8e0ea;
+      --panel: #ffffff;
+      --accent: #106b5a;
+      --accent-2: #1b4d89;
+      --warn: #8a5a00;
+      --danger: #a33a3a;
+      --shadow: 0 18px 50px rgba(18, 24, 38, 0.12);
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      background: #f5f7fb;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+        "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.72;
+    }
+
+    body { margin: 0; }
+
+    a { color: var(--accent-2); text-decoration: none; }
+
+    code, pre {
+      font-family: Menlo, Monaco, Consolas, "SFMono-Regular", "Courier New", monospace;
+    }
+
+    .page {
+      width: min(1180px, calc(100% - 40px));
+      margin: 0 auto;
+    }
+
+    .cover {
+      min-height: 100vh;
+      display: grid;
+      align-content: center;
+      gap: 28px;
+      padding: 72px 0;
+    }
+
+    .eyebrow {
+      margin: 0 0 12px;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3, h4 { line-height: 1.24; color: var(--ink); }
+
+    h1 {
+      max-width: 980px;
+      margin: 0;
+      font-size: clamp(42px, 6vw, 76px);
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      max-width: 880px;
+      margin: 18px 0 0;
+      color: #354052;
+      font-size: 21px;
+    }
+
+    .cover-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .summary-card,
+    .panel,
+    .figure,
+    .metric,
+    .callout,
+    .appendix-box {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .summary-card { padding: 24px; }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 34px;
+      padding: 6px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #263244;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .badge.good { border-color: #9bd7c4; color: #075f4b; background: #ecfdf7; }
+    .badge.warn { border-color: #f0cc80; color: #7a5200; background: #fff8e8; }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .metric {
+      padding: 18px;
+      min-height: 118px;
+      box-shadow: none;
+    }
+
+    .metric strong {
+      display: block;
+      margin-top: 8px;
+      color: var(--accent);
+      font-size: 28px;
+      line-height: 1.1;
+    }
+
+    .metric span {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .toc {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background: rgba(245, 247, 251, 0.92);
+      backdrop-filter: blur(14px);
+    }
+
+    .toc-inner {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 0;
+    }
+
+    .toc a {
+      padding: 7px 10px;
+      border-radius: 8px;
+      color: #243145;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .toc a:hover { background: #e8eef6; }
+
+    main { padding: 34px 0 80px; }
+
+    section.chapter {
+      margin: 34px 0;
+      padding: 34px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.82);
+      box-shadow: 0 10px 35px rgba(18, 24, 38, 0.07);
+    }
+
+    h2 {
+      margin: 0 0 22px;
+      font-size: clamp(28px, 3vw, 40px);
+    }
+
+    h3 {
+      margin: 28px 0 12px;
+      font-size: 24px;
+    }
+
+    h4 {
+      margin: 22px 0 8px;
+      font-size: 18px;
+    }
+
+    p { margin: 0 0 14px; }
+
+    .lead {
+      max-width: 920px;
+      color: #334155;
+      font-size: 18px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+    }
+
+    .panel {
+      padding: 20px;
+      box-shadow: none;
+    }
+
+    .panel h4,
+    .panel h3 { margin-top: 0; }
+
+    .panel p:last-child { margin-bottom: 0; }
+
+    .proof-list {
+      display: grid;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .proof {
+      display: grid;
+      grid-template-columns: 130px 1fr;
+      gap: 14px;
+      padding: 14px 16px;
+      border: 1px solid #dbe3ed;
+      border-radius: 8px;
+      background: #fbfdff;
+    }
+
+    .proof strong {
+      color: var(--accent-2);
+      font-size: 15px;
+    }
+
+    .figure {
+      margin: 22px 0;
+      padding: 14px;
+      box-shadow: none;
+    }
+
+    .figure img {
+      display: block;
+      width: 100%;
+      max-height: 760px;
+      object-fit: contain;
+      border-radius: 6px;
+      border: 1px solid #dbe3ed;
+      background: #0c1118;
+    }
+
+    .figure.small img { max-height: 520px; }
+    .figure.tall img { max-height: 920px; }
+
+    figcaption {
+      margin-top: 10px;
+      color: #4b5565;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 18px 0;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 720px;
+    }
+
+    th, td {
+      padding: 12px 14px;
+      border-bottom: 1px solid #e4e9f0;
+      vertical-align: top;
+      text-align: left;
+    }
+
+    th {
+      background: #eef3f8;
+      color: #1f2937;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+
+    tr:last-child td { border-bottom: 0; }
+
+    pre {
+      margin: 16px 0;
+      padding: 16px;
+      overflow: auto;
+      border-radius: 10px;
+      background: #111827;
+      color: #e5e7eb;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    code.inline {
+      padding: 2px 5px;
+      border-radius: 5px;
+      background: #eef2f7;
+      color: #1f2937;
+      font-size: 0.92em;
+    }
+
+    .callout {
+      margin: 18px 0;
+      padding: 18px 20px;
+      box-shadow: none;
+      border-left: 5px solid var(--accent);
+    }
+
+    .callout.warn { border-left-color: var(--warn); background: #fffaf0; }
+    .callout.risk { border-left-color: var(--danger); background: #fff5f5; }
+
+    .quote {
+      margin: 18px 0;
+      padding: 18px 22px;
+      border-left: 5px solid #2f6fbb;
+      background: #eef6ff;
+      border-radius: 8px;
+      color: #243145;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .screen-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .screen-grid .figure { margin: 0; }
+
+    .appendix {
+      margin: 34px 0 80px;
+    }
+
+    details.appendix-box {
+      margin: 16px 0;
+      padding: 0;
+      box-shadow: none;
+      overflow: hidden;
+    }
+
+    details summary {
+      cursor: pointer;
+      padding: 18px 20px;
+      color: #172033;
+      font-weight: 900;
+      list-style: none;
+    }
+
+    details summary::-webkit-details-marker { display: none; }
+
+    .details-body {
+      padding: 0 20px 20px;
+      border-top: 1px solid var(--line);
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .gallery figure {
+      margin: 0;
+      padding: 10px;
+      border: 1px solid #dbe3ed;
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    .gallery img {
+      width: 100%;
+      height: 170px;
+      object-fit: contain;
+      border-radius: 6px;
+      background: #0c1118;
+      border: 1px solid #e2e8f0;
+    }
+
+    .gallery figcaption {
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    @media (max-width: 880px) {
+      .page { width: min(100% - 24px, 1180px); }
+      .cover-grid,
+      .grid-2,
+      .grid-3,
+      .screen-grid,
+      .gallery { grid-template-columns: 1fr; }
+      section.chapter { padding: 24px 18px; }
+      .proof { grid-template-columns: 1fr; }
+      .toc { position: static; }
+    }
+
+    @media print {
+      html { background: #fff; font-size: 12px; }
+      .page { width: 100%; }
+      .toc { display: none; }
+      .cover { min-height: auto; padding: 0 0 22mm; }
+      section.chapter {
+        break-before: page;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        box-shadow: none;
+      }
+      .summary-card, .panel, .figure, .metric, .callout, .appendix-box {
+        box-shadow: none;
+      }
+      .figure, .panel, .callout, table, pre { break-inside: avoid; }
+      .figure img { max-height: 210mm; }
+      details.appendix-box { break-inside: avoid; }
+      details:not([open]) .details-body { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="cover page">
+    <div>
+      <p class="eyebrow">LLM Multi-Agent Arena · Werewolf · Memory · Governance</p>
+      <h1>基于狼人杀场景的 LLM 多智能体博弈、记忆与治理实验平台</h1>
+      <p class="subtitle">以狼人杀的不完全信息、语言博弈、阵营对抗和投票决策为场景，构建可运行、可追踪、可复盘、可评测、可治理的多智能体实验闭环。</p>
+      <div class="badge-row">
+        <span class="badge good">统一 Agent Harness</span>
+        <span class="badge good">Live / History / Memory / Reports</span>
+        <span class="badge good">真实 LLM 批量报告</span>
+        <span class="badge warn">Acceptance 证据待收口</span>
+      </div>
+    </div>
+
+    <div class="cover-grid">
+      <article class="summary-card">
+        <p class="eyebrow">0. 成果摘要</p>
+        <div class="table-wrap">
+          <table>
+            <tbody>
+              <tr>
+                <th>项目定位</th>
+                <td>基于狼人杀场景的 LLM 多智能体博弈、记忆与治理实验平台。</td>
+              </tr>
+              <tr>
+                <th>核心方法</th>
+                <td>统一 <code class="inline">PlayerAgent + AgentHarness</code>，角色差异由 Prompt、Observation 和 RuleEngine 驱动。</td>
+              </tr>
+              <tr>
+                <th>系统闭环</th>
+                <td>后端 GameEngine / Harness / Memory / Review / Reports；前端 Live / History / Memory / Reports。</td>
+              </tr>
+              <tr>
+                <th>工程证据</th>
+                <td>支持真实对局运行、历史回放、跨局记忆、批量报告、信息隔离和治理指标展示。</td>
+              </tr>
+              <tr>
+                <th>真实 LLM 证据</th>
+                <td>已有 17 局真实 LLM 批量运行报告、1,890 次 LLM 调用、约 389 万 token、fallback 率约 0.79%。</td>
+              </tr>
+              <tr>
+                <th>当前边界</th>
+                <td>真实 LLM 长批量运行、信息泄露样本复核、runtime artifact 自证明仍需继续收口。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <aside class="metrics-grid">
+        <div class="metric">
+          <span>Real LLM Games</span>
+          <strong>17</strong>
+          <p>批量报告中的真实 LLM 对局数。</p>
+        </div>
+        <div class="metric">
+          <span>LLM Calls</span>
+          <strong>1,890</strong>
+          <p>用于对局发言、决策和治理链路。</p>
+        </div>
+        <div class="metric">
+          <span>Total Tokens</span>
+          <strong>3.89M</strong>
+          <p>约 3,897,251 tokens。</p>
+        </div>
+        <div class="metric">
+          <span>Fallback Rate</span>
+          <strong>0.79%</strong>
+          <p>LLM 输出治理仍有可优化空间。</p>
+        </div>
+      </aside>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <div class="page toc-inner">
+      <a href="#ch1">一、问题定义</a>
+      <a href="#ch2">二、核心方法</a>
+      <a href="#ch3">三、系统闭环</a>
+      <a href="#ch4">四、运行证据</a>
+      <a href="#ch5">五、边界优化</a>
+      <a href="#appendix">附录</a>
+    </div>
+  </nav>
+
+  <main class="page">
+    <section id="ch1" class="chapter">
+      <p class="eyebrow">Chapter 1</p>
+      <h2>一、项目背景与问题定义</h2>
+      <p class="lead">本项目以狼人杀作为多智能体实验场景，核心目标不是复刻一个游戏，而是利用多角色、不完全信息、公开发言、阵营对抗和投票裁决，验证 LLM Agent 在复杂规则环境下的推理、协作、欺骗识别、记忆积累和行为治理能力。</p>
+
+      <div class="quote">核心问题：如何让 LLM Agent 在严格信息隔离和规则约束下，完成可信、可追踪、可复盘、可评测的隐藏身份博弈。</div>
+
+      <figure class="figure small">
+        <img src="fig/狼人杀作为%20Multi-Agent%20Arena%20的场景价值图.png" alt="狼人杀作为 Multi-Agent Arena 的场景价值图" />
+        <figcaption>图 1 狼人杀作为 Multi-Agent Arena 的场景价值图</figcaption>
+      </figure>
+
+      <div class="grid-3">
+        <article class="panel">
+          <h4>信息不对称</h4>
+          <p>不同角色拥有不同视角，系统必须保证 private / debug 信息不会进入 public timeline。</p>
+        </article>
+        <article class="panel">
+          <h4>语言博弈</h4>
+          <p>Agent 需要通过发言、质询和投票表达策略，而不是只执行静态动作。</p>
+        </article>
+        <article class="panel">
+          <h4>可审计评测</h4>
+          <p>对局过程需要沉淀为事件、决策、记忆和报告，支持后续追踪与治理。</p>
+        </article>
+      </div>
+
+      <h3>成果证据链</h3>
+      <p>报告采用“问题定义 → 统一 Agent 架构 → 系统运行闭环 → 前端证据视图 → 真实 LLM 评测 → 边界说明”的呈现路线，使成果从功能描述转为可验证证据。</p>
+      <figure class="figure small">
+        <img src="fig/成果证据链图.png" alt="成果证据链图" />
+        <figcaption>图 2 基于狼人杀场景的 LLM 多智能体实验平台证据链</figcaption>
+      </figure>
+    </section>
+
+    <section id="ch2" class="chapter">
+      <p class="eyebrow">Chapter 2</p>
+      <h2>二、核心方法：统一 Agent Harness</h2>
+      <p class="lead">系统没有为狼人、预言家、女巫、猎人、守卫和平民分别硬编码独立 Agent，而是通过统一 <code class="inline">PlayerAgent</code> 入口承载所有角色，再由 Harness、角色策略、信息视角和规则裁决共同塑造差异化行为。</p>
+
+      <figure class="figure small">
+        <img src="fig/统一%20Agent%20Harness%20总体架构图.png" alt="统一 Agent Harness 总体架构图" />
+        <figcaption>图 3 统一 Agent Harness 总体架构图</figcaption>
+      </figure>
+
+      <h3>统一入口</h3>
+      <pre><code>PlayerAgent.act(game_state, context)
+  observation = build_observation(player_id, view_mode)
+  memory = retrieve_relevant_memory(agent_id, observation)
+  decision = AgentHarness.run_turn(role, observation, memory)
+  return decision.action</code></pre>
+
+      <h3>八阶段决策链路</h3>
+      <figure class="figure small">
+        <img src="fig/AgentHarness%20八阶段决策流水线图.png" alt="AgentHarness 八阶段决策流水线图" />
+        <figcaption>图 4 AgentHarness 八阶段决策流水线</figcaption>
+      </figure>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>阶段</th>
+              <th>作用</th>
+              <th>证明点</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Observation</td>
+              <td>按角色和视角构造可见信息。</td>
+              <td>隔离 private / debug 信息。</td>
+            </tr>
+            <tr>
+              <td>Memory</td>
+              <td>注入跨局经验与历史行为摘要。</td>
+              <td>Agent 不是每局从零开始。</td>
+            </tr>
+            <tr>
+              <td>Prompt</td>
+              <td>注入角色目标、输出格式和约束。</td>
+              <td>角色差异由 Prompt 和策略驱动。</td>
+            </tr>
+            <tr>
+              <td>LLM Decision</td>
+              <td>生成发言、投票或夜间行动。</td>
+              <td>保留原始输出，支持审计。</td>
+            </tr>
+            <tr>
+              <td>Validation</td>
+              <td>解析、校验和修复动作。</td>
+              <td>避免非法动作直接进入 GameEngine。</td>
+            </tr>
+            <tr>
+              <td>Event Log</td>
+              <td>沉淀为事件、决策链和报告指标。</td>
+              <td>支撑 History / Reports 复盘。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>角色差异的三层表达</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>差异来源</th>
+              <th>实现方式</th>
+              <th>示例</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>角色策略</td>
+              <td><code class="inline">RolePolicyFactory</code> 选择策略类。</td>
+              <td>狼人伪装发言，预言家维护查验链。</td>
+            </tr>
+            <tr>
+              <td>信息视角</td>
+              <td><code class="inline">ObservationBuilder / InformationFilter</code> 过滤信息。</td>
+              <td>狼人可见队友，平民只见公开信息。</td>
+            </tr>
+            <tr>
+              <td>动作空间</td>
+              <td><code class="inline">GameEngine.get_legal_targets()</code> 限制动作。</td>
+              <td>预言家不能查验自己，守卫不能连守。</td>
+            </tr>
+            <tr>
+              <td>Prompt 约束</td>
+              <td>动态注入角色目标、禁令和输出格式。</td>
+              <td>狼人不能暴露队友，长期记忆不能当作身份事实。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>LLM 输出治理机制</h3>
+      <figure class="figure small">
+        <img src="fig/LLM%20输出治理漏斗图.png" alt="LLM 输出治理漏斗图" />
+        <figcaption>图 5 LLM 输出治理与 Fallback 机制</figcaption>
+      </figure>
+      <pre><code>parse_and_validate(raw_output)
+  action = parse_json_or_recover(raw_output)
+  if not schema_valid(action):
+      action = repair_or_fallback(action)
+  if not legal_for_phase(action, game_state):
+      action = deterministic_safe_action()
+  record_decision(raw_output, repaired_action, fallback_reason)</code></pre>
+    </section>
+
+    <section id="ch3" class="chapter">
+      <p class="eyebrow">Chapter 3</p>
+      <h2>三、系统闭环：从运行到复盘评测</h2>
+      <p class="lead">统一 Harness 只解决 Agent 如何决策的问题。系统进一步将对局推进、动作校验、事件记录、记忆更新、复盘审计和批量评测串成闭环，使每次运行都能留下证据。</p>
+
+      <figure class="figure">
+        <img src="fig/系统闭环总览图.png" alt="系统闭环总览图" />
+        <figcaption>图 6 系统闭环总览：从对局执行到复盘评测</figcaption>
+      </figure>
+
+      <div class="proof-list">
+        <div class="proof">
+          <strong>后端闭环</strong>
+          <span>GameEngine 负责规则推进，Harness 负责 Agent 决策，Memory / Review / Reports 负责沉淀经验、复盘和指标。</span>
+        </div>
+        <div class="proof">
+          <strong>前端闭环</strong>
+          <span>Live 展示运行证据，History 展示过程证据，Memory 展示经验证据，Reports 展示评测证据。</span>
+        </div>
+        <div class="proof">
+          <strong>治理闭环</strong>
+          <span>visibility、fallback、invalid action、runtime artifact、memory coverage 都以指标形式显式暴露。</span>
+        </div>
+      </div>
+
+      <figure class="figure small">
+        <img src="fig/前端四视图证据链图.png" alt="前端四视图证据链图" />
+        <figcaption>图 7 前端四视图证据链：Live / History / Memory / Reports</figcaption>
+      </figure>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>视图</th>
+              <th>证据定位</th>
+              <th>回答的问题</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Live</td>
+              <td>运行证据</td>
+              <td>系统是否真的能实时启动、推进和展示对局。</td>
+            </tr>
+            <tr>
+              <td>History</td>
+              <td>过程证据</td>
+              <td>公开事件、debug 决策和信息边界是否可追踪。</td>
+            </tr>
+            <tr>
+              <td>Memory</td>
+              <td>经验证据</td>
+              <td>Agent 是否具备跨局记忆覆盖与使用痕迹。</td>
+            </tr>
+            <tr>
+              <td>Reports</td>
+              <td>评测证据</td>
+              <td>系统是否以批量指标暴露质量、成本和治理风险。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="ch4" class="chapter">
+      <p class="eyebrow">Chapter 4</p>
+      <h2>四、运行证据与实验结果</h2>
+      <p class="lead">本章不展开完整操作手册，只保留最能证明成果的界面证据。启动命令、API 配置和详细演示流程放入附录，正文聚焦“系统已经形成什么能力”。</p>
+
+      <h3>4.1 Live 运行证据</h3>
+      <p>Live 证明系统可以创建真实对局、选择 Agent 池、推进阶段、实时展示发言、总结、投票、出局和 LLM 调用状态。这里保留对局桌面总览与投票统计两张关键截图。</p>
+      <div class="screen-grid">
+        <figure class="figure tall">
+          <img src="fig/Live总览界面.png" alt="Live 总览界面" />
+          <figcaption>图 8 Live 运行总览：Agent 选择、对局桌面与实时工作区</figcaption>
+        </figure>
+        <figure class="figure">
+          <img src="fig/投票流向与票数统计.png" alt="投票流向与票数统计" />
+          <figcaption>图 9 投票流向与票数统计：从发言到裁决的过程证据</figcaption>
+        </figure>
+      </div>
+
+      <h3>4.2 History 回放证据</h3>
+      <p>History 将完成局拆成历史局列表、公开时间线和 Agent 决策记录。默认 public 视角只展示公开事件，debug 视角才展示 RolePolicy、Memory 注入、Fallback 修复和最终行动。</p>
+      <figure class="figure tall">
+        <img src="fig/History界面总览.png" alt="History 界面总览" />
+        <figcaption>图 10 History 回放审计：public timeline 与 debug 决策边界</figcaption>
+      </figure>
+
+      <h3>4.3 Memory 使用证据</h3>
+      <p>Memory 展示 20 个 Agent 的覆盖矩阵、真实 LLM memory preflight、单 Agent Memory Dossier 和 usage timeline。它证明记忆不只是文件存储，而是可以追踪到检索、注入和使用记录。</p>
+      <figure class="figure tall">
+        <img src="fig/Memory界面总览.png" alt="Memory 界面总览" />
+        <figcaption>图 11 Memory 治理：覆盖矩阵、Agent 档案与使用时间线</figcaption>
+      </figure>
+
+      <h3>4.4 Reports 批量评测证据</h3>
+      <p>Reports 汇总真实 LLM 报告、CI 门禁、Acceptance 状态、Primary Evidence Report、Leaderboard Snapshot 和 Memory Truth Audit。它的价值在于同时展示成果与风险，而不是只展示通过项。</p>
+      <figure class="figure tall">
+        <img src="fig/Reports界面总览.png" alt="Reports 界面总览" />
+        <figcaption>图 12 Reports 评测审计：真实 LLM 证据、Acceptance 状态与治理指标</figcaption>
+      </figure>
+
+      <h3>4.5 真实 LLM 运行结果摘要</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>指标</th>
+              <th>当前证据</th>
+              <th>说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>真实 LLM 对局</td>
+              <td>17 局</td>
+              <td>来自真实 LLM 批量报告，而非 FakeLLM 演示。</td>
+            </tr>
+            <tr>
+              <td>LLM 调用次数</td>
+              <td>1,890 次</td>
+              <td>覆盖发言、决策、修复和治理链路。</td>
+            </tr>
+            <tr>
+              <td>Token 使用量</td>
+              <td>3,897,251</td>
+              <td>用于说明真实运行规模与成本可度量。</td>
+            </tr>
+            <tr>
+              <td>Fallback</td>
+              <td>15 次，约 0.79%</td>
+              <td>说明输出治理机制被真实触发，也说明仍需优化。</td>
+            </tr>
+            <tr>
+              <td>Memory Usage</td>
+              <td>11,658 次</td>
+              <td>证明 Memory 参与 prompt retrieval / usage。</td>
+            </tr>
+            <tr>
+              <td>信息隔离</td>
+              <td>3 个样本需复核</td>
+              <td>Reports 已将风险显式暴露，后续需要逐条确认。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="ch5" class="chapter">
+      <p class="eyebrow">Chapter 5</p>
+      <h2>五、边界说明与后续优化</h2>
+      <p class="lead">当前项目最重要的结论不是“没有风险”，而是已经具备把风险显式暴露出来的机制。工程质量已经形成闭环，真实 LLM 长批量运行、信息泄露样本复核和 runtime artifact 自证明，是后续重点收口项。</p>
+
+      <div class="grid-2">
+        <article class="callout">
+          <h3>已完成能力</h3>
+          <p>系统已具备可运行、可追踪、可复盘、可评测、可治理的基础能力。Live、History、Memory、Reports 四个视图分别承接运行证据、过程证据、经验证据和评测证据。</p>
+        </article>
+        <article class="callout warn">
+          <h3>当前边界</h3>
+          <p>CI 通过不等于 Acceptance 真实证据完全闭合。当前仍需要补强真实 LLM 长批量、多模型对照、runtime artifact、信息泄露复核和 Memory 有效性评估。</p>
+        </article>
+      </div>
+
+      <h3>后续收口方向</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>方向</th>
+              <th>当前状态</th>
+              <th>后续目标</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>真实 LLM 长批量运行</td>
+              <td>已有真实 LLM 批量报告。</td>
+              <td>增加批次数、种子数和模型对照，形成稳定统计结论。</td>
+            </tr>
+            <tr>
+              <td>Acceptance 真实证据</td>
+              <td>已区分 CI 与 Acceptance。</td>
+              <td>补齐 runtime artifact、API 配置证明和 fail-fast 证明。</td>
+            </tr>
+            <tr>
+              <td>信息隔离审计</td>
+              <td>已暴露疑似泄露样本。</td>
+              <td>逐条复核，明确误报、prompt 泄露或事件 visibility 标注问题。</td>
+            </tr>
+            <tr>
+              <td>行为治理</td>
+              <td>已记录 fallback / invalid action。</td>
+              <td>按根因分类治理，降低非法动作比例。</td>
+            </tr>
+            <tr>
+              <td>Memory 有效性</td>
+              <td>已证明覆盖和使用。</td>
+              <td>增加 A/B 实验，证明 Memory 对策略质量的实际收益。</td>
+            </tr>
+            <tr>
+              <td>评测代表性</td>
+              <td>已有 Reports 指标。</td>
+              <td>扩展到多模型、多配置、多轮次统计。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="appendix" class="appendix">
+      <p class="eyebrow">Appendix</p>
+      <h2>附录：可复现说明与截图保留</h2>
+
+      <details class="appendix-box" open>
+        <summary>A. 启动命令</summary>
+        <div class="details-body">
+          <pre><code>make install
+make backend
+make frontend</code></pre>
+          <p>后端默认地址为 <code class="inline">http://localhost:8000</code>，前端默认地址为 <code class="inline">http://localhost:3000</code>。如需检查后端状态，可访问 <code class="inline">/api/health</code>。</p>
+        </div>
+      </details>
+
+      <details class="appendix-box">
+        <summary>B. Agent / LLM API 配置</summary>
+        <div class="details-body">
+          <pre><code>LLM_PROVIDER=deepseek
+LLM_MODEL=deepseek-v4-flash
+LLM_API_KEY=&lt;your_api_key&gt;
+LLM_BASE_URL=&lt;provider_endpoint&gt;
+USE_REAL_LLM=true
+ENABLE_PERSISTENT_MEMORY=true</code></pre>
+          <p>报告中不保存真实密钥。真实 LLM 调用应通过运行前检查和 fail-fast 策略确认，避免静默回退到 FakeLLM。</p>
+        </div>
+      </details>
+
+      <details class="appendix-box">
+        <summary>C. 主要接口</summary>
+        <div class="details-body">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>接口类型</th>
+                  <th>用途</th>
+                  <th>说明</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>REST</td>
+                  <td>创建游戏、推进阶段、查询历史、读取报告。</td>
+                  <td>用于控制流与审计数据读取。</td>
+                </tr>
+                <tr>
+                  <td>WebSocket</td>
+                  <td>实时同步游戏事件、玩家状态和运行进度。</td>
+                  <td>支撑 Live 实时展示。</td>
+                </tr>
+                <tr>
+                  <td>Reports</td>
+                  <td>读取批量评测、Acceptance、Memory Truth Audit。</td>
+                  <td>支撑成果评测和边界暴露。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <details class="appendix-box">
+        <summary>D. 演示操作流程</summary>
+        <div class="details-body">
+          <pre><code>启动后端与前端
+  → 进入 Live 创建真实对局
+  → 观察 Agent 发言、质询、投票与出局
+  → 进入 History 回放 public timeline 与 debug 决策链
+  → 进入 Memory 查看 Agent 覆盖、档案和使用时间线
+  → 进入 Reports 查看真实 LLM 批量指标、Acceptance 与治理风险</code></pre>
+        </div>
+      </details>
+
+      <details class="appendix-box">
+        <summary>E. 截图保留画廊</summary>
+        <div class="details-body">
+          <p>正文只保留关键截图，完整截图资产仍在本画廊中保留，便于答辩时按需展开。</p>
+          <div class="gallery">
+            <figure>
+              <img src="fig/人物选择界面.png" alt="人物选择界面" />
+              <figcaption>人物选择界面</figcaption>
+            </figure>
+            <figure>
+              <img src="fig/开始游戏后界面.png" alt="开始游戏后界面" />
+              <figcaption>开始游戏后界面</figcaption>
+            </figure>
+            <figure>
+              <img src="fig/实时阶段状态展示.png" alt="实时阶段状态展示" />
+              <figcaption>实时阶段状态展示</figcaption>
+            </figure>
+            <figure>
+              <img src="fig/第一天示例发言流程.png" alt="第一天示例发言流程" />
+              <figcaption>第一天示例发言流程</figcaption>
+            </figure>
+            <figure>
+              <img src="fig/发言结束系统总结条.png" alt="发言结束系统总结条" />
+              <figcaption>发言结束系统总结条</figcaption>
+            </figure>
+            <figure>
+              <img src="fig/发言结束桌面焦点总结.png" alt="发言结束桌面焦点总结" />
+              <figcaption>发言结束桌面焦点总结</figcaption>
+            </figure>
+            <figure>
+              <img src="fig/自由质询环节.png" alt="自由质询环节" />
+              <figcaption>自由质询环节</figcaption>
+            </figure>
+            <figure>
+              <img src="fig/LLM调用次数提示.png" alt="LLM调用次数提示" />
+              <figcaption>LLM 调用次数提示</figcaption>
+            </figure>
+            <figure>
+              <img src="fig/投票记录面板.png" alt="投票记录面板" />
+              <figcaption>投票记录面板</figcaption>
+            </figure>
+            <figure>
+              <img src="fig/玩家出局提示.png" alt="玩家出局提示" />
+              <figcaption>玩家出局提示</figcaption>
+            </figure>
+            <figure>
+              <img src="fig/用户预测推理面板.png" alt="用户预测推理面板" />
+              <figcaption>用户预测推理面板</figcaption>
+            </figure>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

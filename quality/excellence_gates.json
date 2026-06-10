@@ -1,0 +1,364 @@
+{
+  "version": "2026.06",
+  "name": "Werewolf Multi-Agent Arena Excellence Gates",
+  "minimum_scores": {
+    "ci": 90,
+    "acceptance": 95
+  },
+  "levels": {
+    "baseline": 75,
+    "enterprise": 85,
+    "excellent": 90,
+    "outstanding": 95
+  },
+  "enterprise_dimensions": [
+    "业务价值明确",
+    "架构足够稳健",
+    "质量可被证明",
+    "安全与合规内建",
+    "可运维、可观测",
+    "交付可预测",
+    "治理机制成熟",
+    "可持续演进"
+  ],
+  "categories": [
+    {
+      "id": "delivery_guardrails",
+      "name": "交付与工程门禁",
+      "weight": 10,
+      "checks": [
+        {
+          "id": "agent_rules",
+          "description": "仓库级 Agent 规则存在，约束 API 契约、信息隔离、Fallback 和测试要求",
+          "type": "contains_all",
+          "path": "AGENTS.md",
+          "tokens": ["API 契约", "Fallback", "private / debug", "前端构建"]
+        },
+        {
+          "id": "pr_template",
+          "description": "PR 模板覆盖 API、前端、后端、Memory/Fallback、测试和风险",
+          "type": "contains_all",
+          "path": ".github/pull_request_template.md",
+          "tokens": ["API Contract Changes", "Frontend Impact", "Backend Impact", "Memory / Fallback Impact", "Test Results", "Risks"]
+        },
+        {
+          "id": "ci_workflow",
+          "description": "CI 工作流存在，并执行后端测试、前端测试、前端构建和卓越门禁",
+          "type": "contains_all",
+          "path": ".github/workflows/ci.yml",
+          "tokens": ["python -m pytest tests/", "npm test -- --watchAll=false", "npm run build", "check_excellence.py --mode ci"]
+        },
+        {
+          "id": "make_excellence_target",
+          "description": "Makefile 提供本地卓越检查入口",
+          "type": "contains_all",
+          "path": "Makefile",
+          "tokens": ["excellence:", "scripts/check_excellence.py --mode ci"]
+        }
+      ]
+    },
+    {
+      "id": "api_contract_alignment",
+      "name": "前后端契约一致性",
+      "weight": 15,
+      "checks": [
+        {
+          "id": "history_contract",
+          "description": "History API 契约包含真实 LLM 和测试数据过滤参数",
+          "type": "contains_all",
+          "path": "shared/api-contract.md",
+          "tokens": ["GET /api/history/games", "include_test_data", "real_llm_only"]
+        },
+        {
+          "id": "llm_reports_contract",
+          "description": "契约定义 LLM 状态和 Reports API",
+          "type": "contains_all",
+          "path": "shared/api-contract.md",
+          "tokens": ["GET /api/llm/status", "GET /api/reports", "total_tokens", "estimated_cost", "private_info_leak_examples", "real_llm_runtime"]
+        },
+        {
+          "id": "backend_contract_endpoints",
+          "description": "后端实现 LLM、Reports、History 和 Memory 过滤接口",
+          "type": "contains_all",
+          "path": "backend/src/api/app.py",
+          "tokens": ["@app.get(\"/api/llm/status\")", "@app.get(\"/api/reports\")", "include_test_data: bool = Query(False)", "real_llm_only: bool"]
+        },
+        {
+          "id": "frontend_contract_endpoints",
+          "description": "前端 API 封装包含 LLM、Reports、History 和 Memory 入口",
+          "type": "contains_all",
+          "path": "frontend/src/api.js",
+          "tokens": ["llmStatus", "reports", "historyGames", "memoryAgents"]
+        }
+      ]
+    },
+    {
+      "id": "real_llm_evidence",
+      "name": "真实 LLM 证据链",
+      "weight": 15,
+      "checks": [
+        {
+          "id": "no_silent_fake_fallback",
+          "description": "配置真实 Key 后 LLM API 失败必须抛错，不静默回落 FakeLLM",
+          "type": "contains_all",
+          "path": "backend/src/agents/llm_integration.py",
+          "tokens": ["LLMAPIError", "不得静默降级为 FakeLLM", "raise LLMAPIError"]
+        },
+        {
+          "id": "live_real_llm_badge",
+          "description": "Live 首屏显示真实 LLM 状态和模型",
+          "type": "contains_all",
+          "path": "frontend/src/App.js",
+          "tokens": ["ENDPOINTS.llmStatus", "Real LLM 已配置", "LatestRealLLMEvidence"]
+        },
+        {
+          "id": "latest_real_llm_evidence",
+          "description": "Live 空态优先展示最近真实 LLM 完成局或固定 Demo 命令",
+          "type": "contains_all",
+          "path": "frontend/src/components/LatestRealLLMEvidence.js",
+          "tokens": ["real_llm_only", "include_test_data: 'false'", "pendingGame", "--use-real-llm", "--confirm-real-llm-cost-and-writes", "--max-workers 1", "--max-days 10"]
+        },
+        {
+          "id": "reports_real_llm_default",
+          "description": "Reports 默认展示真实 LLM 报告和模型/token/费用",
+          "type": "contains_all",
+          "path": "frontend/src/components/ReportsPage.js",
+          "tokens": ["real_llm_only", "demo_standard_only", "Real LLM", "Token", "费用", "--confirm-real-llm-cost-and-writes", "--max-days 10"]
+        },
+        {
+          "id": "real_llm_demo_artifact",
+          "description": "验收模式要求至少一份真实 LLM Demo 报告，且符合 3 局、max_days=10、max_workers=1、token/延迟有效",
+          "type": "real_llm_report",
+          "patterns": ["backend/reports/batch_*_metrics.json", "reports/batch_*_metrics.json"],
+          "min_count": 1,
+          "min_total_tokens": 1,
+          "min_game_count": 3,
+          "min_success_count": 3,
+          "required_max_days": 10,
+          "required_max_workers": 1,
+          "min_avg_llm_latency": 1,
+          "max_report_age_days": 7,
+          "required_failure_count": 0,
+          "require_info_leak_check_passed": true,
+          "require_real_llm_runtime_ready": true,
+          "require_latest_report": true,
+          "modes": ["acceptance"]
+        },
+        {
+          "id": "real_llm_memory_artifact",
+          "description": "验收模式要求至少一份真实 LLM memory 覆盖报告，满足 preset_20 每 Agent 10 局计划覆盖",
+          "type": "real_llm_report",
+          "patterns": ["backend/reports/batch_*_metrics.json", "reports/batch_*_metrics.json"],
+          "min_count": 1,
+          "min_total_tokens": 1,
+          "min_game_count": 17,
+          "min_success_count": 17,
+          "required_max_days": 10,
+          "required_max_workers": 1,
+          "min_avg_llm_latency": 1,
+          "min_target_agent_games": 10,
+          "min_scheduled_agent_games": 10,
+          "require_agent_memory_target": true,
+          "max_report_age_days": 7,
+          "required_failure_count": 0,
+          "require_info_leak_check_passed": true,
+          "require_real_llm_runtime_ready": true,
+          "require_latest_report": true,
+          "modes": ["acceptance"]
+        }
+      ]
+    },
+    {
+      "id": "interaction_experience",
+      "name": "企业级交互体验",
+      "weight": 15,
+      "checks": [
+        {
+          "id": "game_table",
+          "description": "主屏具备 12 人游戏桌交互视图",
+          "type": "path_exists",
+          "path": "frontend/src/components/GameTable.js"
+        },
+        {
+          "id": "agent_selector",
+          "description": "开局支持选择人格化 Agent 阵容",
+          "type": "contains_all",
+          "path": "frontend/src/components/AgentSelector.js",
+          "tokens": ["selectedIds", "humanPlayerIds", "onStart(playerCount, selectedIds"]
+        },
+        {
+          "id": "speech_feed",
+          "description": "公开发言流与阶段摘要独立展示",
+          "type": "path_exists",
+          "path": "frontend/src/components/SpeechFeed.js"
+        },
+        {
+          "id": "spectator_prediction",
+          "description": "观众预测互动可用，并与公开状态解耦",
+          "type": "path_exists",
+          "path": "frontend/src/components/PredictionPanel.js"
+        },
+        {
+          "id": "post_game_summary",
+          "description": "局后战报入口可用",
+          "type": "path_exists",
+          "path": "frontend/src/components/GameSummaryPanel.js"
+        }
+      ]
+    },
+    {
+      "id": "information_safety",
+      "name": "信息隔离与可观测安全",
+      "weight": 15,
+      "checks": [
+        {
+          "id": "public_state_hides_roles",
+          "description": "契约测试覆盖公众视角不得泄露活人身份和夜晚私密行动",
+          "type": "contains_all",
+          "path": "backend/tests/test_api_contract.py",
+          "tokens": ["test_public_state_does_not_reveal_alive_roles_or_private_night_data", "test_public_night_end_payload_hides_private_night_actions"]
+        },
+        {
+          "id": "history_visibility_filter",
+          "description": "History public/debug 视角过滤测试存在",
+          "type": "contains_all",
+          "path": "backend/tests/test_history_memory_api.py",
+          "tokens": ["test_history_api_filters_public_events", "private_state", "visibility=debug"]
+        },
+        {
+          "id": "event_visibility_repository",
+          "description": "事件仓储按 public/player/debug 过滤",
+          "type": "contains_all",
+          "path": "backend/src/db/repositories.py",
+          "tokens": ["visibility == \"public\"", "visibility == \"player\"", "visibility != \"debug\""]
+        },
+        {
+          "id": "history_sanitizer",
+          "description": "History 输出包含敏感字段裁剪逻辑",
+          "type": "contains_all",
+          "path": "backend/src/api/app.py",
+          "tokens": ["_sanitize_history_event_for_view", "_history_event_allowed_for_view", "_HISTORY_SENSITIVE_KEYS"]
+        }
+      ]
+    },
+    {
+      "id": "memory_fallback_observability",
+      "name": "Memory / Fallback 可观测性",
+      "weight": 15,
+      "checks": [
+        {
+          "id": "memory_usage_records",
+          "description": "Memory retrieved / injected_to_prompt usage 可记录可查询",
+          "type": "contains_all",
+          "path": "backend/src/agents/harness/memory_retriever.py",
+          "tokens": ["usage_type=\"injected_to_prompt\"", "usage_type: str = \"retrieved\"", "repo.record_usage"]
+        },
+        {
+          "id": "fallback_event_metadata",
+          "description": "Fallback 事件包含 actor、原因、原始动作与修正动作",
+          "type": "contains_all",
+          "path": "backend/src/agents/harness/agent_harness.py",
+          "tokens": ["action_fallback", "fallback_reason", "original_action", "repaired_action"]
+        },
+        {
+          "id": "decision_chain_debug_ui",
+          "description": "Debug 决策链展示 LLM raw、RolePolicy、parser repair、final action、memory ids",
+          "type": "contains_all",
+          "path": "frontend/src/components/history/GameDecisionViewer.js",
+          "tokens": ["LLM raw output", "RolePolicy", "修复", "最终行动", "memory_ids_used"]
+        },
+        {
+          "id": "memory_ui_filter",
+          "description": "Memory 页面默认隐藏测试 Agent，支持 usage 展示和真实 LLM memory 命令安全复制",
+          "type": "contains_all",
+          "path": "frontend/src/components/memory/MemoryPage.js",
+          "tokens": ["include_test_data", "显示测试 Agent", "usage", "copyMemoryCommand", "navigator.clipboard", "复制命令", "不自动执行"]
+        },
+        {
+          "id": "memory_coverage_matrix",
+          "description": "Memory 页面展示 20 Agent 真实 LLM memory 覆盖矩阵和计划入场局数",
+          "type": "contains_all",
+          "path": "frontend/src/components/memory/MemoryCoverageMatrix.js",
+          "tokens": ["20 Agent 覆盖矩阵", "scheduled_games", "等待真实 LLM batch"]
+        }
+      ]
+    },
+    {
+      "id": "evaluation_reporting",
+      "name": "评测报告与可复现证据",
+      "weight": 10,
+      "checks": [
+        {
+          "id": "batch_metrics",
+          "description": "批量评测生成 metrics、markdown report 和 leaderboard",
+          "type": "contains_all",
+          "path": "backend/scripts/run_batch_games.py",
+          "tokens": ["metrics_path", "report_path", "leaderboard_path", "cost_metrics", "event_metrics", "max_days", "max_workers", "info_leak_check_passed", "private_info_leak_examples", "real_llm_runtime"]
+        },
+        {
+          "id": "batch_reporting_tests",
+          "description": "批量报告和 leaderboard 作用域有测试覆盖",
+          "type": "contains_all",
+          "path": "backend/tests/test_batch_reporting.py",
+          "tokens": ["test_build_database_metrics_filters_by_batch_game_ids", "test_build_batch_leaderboard_scopes_to_selected_game_ids", "test_build_review_quality_summary_keeps_private_leak_examples", "test_run_batch_games_requires_real_llm_api_key"]
+        },
+        {
+          "id": "frontend_reports_leak_examples",
+          "description": "前端 Reports 页面展示 private_info_leak 样本证据",
+          "type": "contains_all",
+          "path": "frontend/src/components/ReportsPage.js",
+          "tokens": ["InfoLeakEvidencePanel", "private_info_leak_examples", "Private Info Leak Evidence"]
+        },
+        {
+          "id": "frontend_reports_runtime_attestation",
+          "description": "前端 Reports 页面展示真实 LLM runtime 证明",
+          "type": "contains_all",
+          "path": "frontend/src/components/ReportsPage.js",
+          "tokens": ["RuntimeAttestationPanel", "real_llm_runtime", "Real LLM Runtime Attestation", "fail_fast_enforced"]
+        },
+        {
+          "id": "frontend_reports_tests",
+          "description": "前端 Reports 和真实 LLM 首屏证据有测试覆盖",
+          "type": "glob_min_count",
+          "pattern": "frontend/src/components/*RealLLMEvidence.test.js",
+          "min": 1
+        },
+        {
+          "id": "root_reports_present",
+          "description": "仓库保留批量评测 JSON/Markdown 样例，便于离线复核",
+          "type": "glob_min_count",
+          "pattern": "reports/batch_*_metrics.json",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "id": "enterprise_dimension_scorecard",
+      "name": "企业级八维评分总览",
+      "weight": 5,
+      "checks": [
+        {
+          "id": "eight_dimensions_documented",
+          "description": "卓越门禁文档显式映射八个企业级维度",
+          "type": "contains_all",
+          "path": "docs/excellence-gates.md",
+          "tokens": ["业务价值明确", "架构足够稳健", "质量可被证明", "安全与合规内建", "可运维、可观测", "交付可预测", "治理机制成熟", "可持续演进"]
+        },
+        {
+          "id": "real_llm_demo_standard_documented",
+          "description": "文档固定真实 LLM Demo 标准为 preset_20、3 局、串行、max_days=10",
+          "type": "contains_all",
+          "path": "docs/excellence-gates.md",
+          "tokens": ["preset_20", "--num-games 3", "--max-workers 1", "--max-days 10"]
+        },
+        {
+          "id": "frontend_excellence_scorecard",
+          "description": "Live 首屏展示 8 维企业级卓越验收看板和真实 LLM memory 覆盖命令",
+          "type": "contains_all",
+          "path": "frontend/src/components/ExcellenceScorecard.js",
+          "tokens": ["8 维卓越验收看板", "Enterprise Excellence Gate", "target_agent_games", "--target-agent-games 10"]
+        }
+      ]
+    }
+  ]
+}
