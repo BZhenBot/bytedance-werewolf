@@ -1,0 +1,100 @@
+[
+  {
+    "phase": "night_action",
+    "player_id": "player_1",
+    "role": "werewolf",
+    "time": "20:07:02",
+    "info": "kill -> player_3"
+  },
+  {
+    "phase": "night_action",
+    "player_id": "player_2",
+    "role": "werewolf",
+    "time": "20:07:05",
+    "info": "kill -> player_5"
+  },
+  {
+    "phase": "night_action",
+    "player_id": "player_4",
+    "role": "werewolf",
+    "time": "20:07:10",
+    "info": "kill -> player_5"
+  },
+  {
+    "phase": "night_action",
+    "player_id": "player_5",
+    "role": "seer",
+    "time": "20:07:13",
+    "info": "check -> player_3"
+  },
+  {
+    "phase": "night_action",
+    "player_id": "player_6",
+    "role": "witch",
+    "time": "20:07:16",
+    "info": "heal -> player_5"
+  },
+  {
+    "phase": "vote",
+    "player_id": "player_1",
+    "role": "werewolf",
+    "time": "20:07:21",
+    "info": "投票给 None"
+  },
+  {
+    "phase": "vote",
+    "player_id": "player_2",
+    "role": "werewolf",
+    "time": "20:07:24",
+    "info": "投票给 None"
+  },
+  {
+    "phase": "vote",
+    "player_id": "player_3",
+    "role": "villager",
+    "time": "20:07:27",
+    "info": "投票给 None"
+  },
+  {
+    "phase": "vote",
+    "player_id": "player_4",
+    "role": "werewolf",
+    "time": "20:07:30",
+    "info": "投票给 None"
+  },
+  {
+    "phase": "vote",
+    "player_id": "player_5",
+    "role": "seer",
+    "time": "20:07:34",
+    "info": "投票给 None"
+  },
+  {
+    "phase": "vote",
+    "player_id": "player_6",
+    "role": "witch",
+    "time": "20:07:38",
+    "info": "投票给 None"
+  },
+  {
+    "phase": "vote",
+    "player_id": "player_7",
+    "role": "hunter",
+    "time": "20:07:42",
+    "info": "投票给 None"
+  },
+  {
+    "phase": "vote",
+    "player_id": "player_8",
+    "role": "villager",
+    "time": "20:07:45",
+    "info": "投票给 None"
+  },
+  {
+    "phase": "vote",
+    "player_id": "player_9",
+    "role": "villager",
+    "time": "20:07:47",
+    "info": "投票给 None"
+  }
+]
